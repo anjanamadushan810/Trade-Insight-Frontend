@@ -157,7 +157,7 @@ export function WorkspaceShell({
               <X className="h-4 w-4" />
             </button>
 
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/15 text-indigo-500">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F0B90B]/30 bg-[#F0B90B]/15 text-[#F0B90B]">
               <ShieldCheck className="h-6 w-6" />
             </div>
 
@@ -171,7 +171,7 @@ export function WorkspaceShell({
             </p>
 
             {oauthConfigured === false && (
-              <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-600 dark:text-amber-300">
+              <div className="mt-3 rounded-xl border border-[#F0B90B]/35 bg-[#F0B90B]/10 p-3 text-[11px] leading-relaxed text-[#F0B90B]">
                 <strong>Deriv OAuth App ID not configured yet:</strong> Add your OAuth credentials
                 in <code>Trade-Insight-Backend/.env</code> when ready, or click{" "}
                 <strong>Enter Sandbox Account</strong> below to start testing now.
@@ -179,7 +179,7 @@ export function WorkspaceShell({
             )}
 
             {authError && (
-              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-500">
+              <div className="mt-3 rounded-xl border border-[#F6465D]/40 bg-[#F6465D]/10 p-2.5 text-xs text-[#F6465D]">
                 {authError}
               </div>
             )}
@@ -189,7 +189,7 @@ export function WorkspaceShell({
                 type="button"
                 disabled={busy || oauthConfigured === false}
                 onClick={() => void handleRealOAuth()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F0B90B] px-4 py-2.5 text-xs font-extrabold text-[#0B0E11] transition hover:bg-[#FCD535] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                 <span>Log in with Deriv</span>
@@ -199,7 +199,7 @@ export function WorkspaceShell({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSandboxLogin()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 transition hover:bg-indigo-500/20 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0ECB81]/35 bg-[#0ECB81]/10 px-4 py-2.5 text-xs font-bold text-[#0ECB81] transition hover:bg-[#0ECB81]/20 disabled:opacity-50"
               >
                 <FlaskConical className="h-4 w-4" />
                 <span>Enter Sandbox Account (Demo &amp; Real)</span>

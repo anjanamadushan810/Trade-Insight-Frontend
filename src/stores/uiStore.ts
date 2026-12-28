@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type ThemeMode = "light" | "dark";
+export type ThemeMode = "dark" | "light";
 
 interface ThemeState {
   theme: ThemeMode;
@@ -18,7 +18,7 @@ interface ThemeState {
 export const useUiStore = create<ThemeState>()(
   persist(
     (set) => ({
-      theme: "light",
+      theme: "dark",
       sidebarCollapsed: false,
       mobileMenuOpen: false,
       setTheme: (theme) => set({ theme }),
@@ -29,7 +29,7 @@ export const useUiStore = create<ThemeState>()(
       setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
     }),
     {
-      name: "trade-insight-ui-v2",
+      name: "trade-insight-ui-v3",
       partialize: (state) => ({
         theme: state.theme,
         sidebarCollapsed: state.sidebarCollapsed,

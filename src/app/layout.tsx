@@ -28,7 +28,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body className={`${plusJakarta.variable} ${jetbrainsMono.variable} min-h-screen antialiased`}>
         <ThemeProvider>
           <SocketCoordinator />

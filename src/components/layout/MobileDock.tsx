@@ -21,7 +21,7 @@ export function MobileDock({ onTradeClick }: { onTradeClick: () => void }) {
       <Link
         href="/"
         className={`flex flex-col items-center gap-1 rounded-lg px-3 py-1 text-[10px] font-semibold ${
-          pathname === "/" ? "text-indigo-500" : "text-[var(--ti-text-secondary)]"
+          pathname === "/" ? "text-[#F0B90B]" : "text-[var(--ti-text-secondary)]"
         }`}
       >
         <Home className="h-4 w-4" />
@@ -39,7 +39,7 @@ export function MobileDock({ onTradeClick }: { onTradeClick: () => void }) {
       <button
         type="button"
         onClick={onTradeClick}
-        className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-[0_8px_24px_-4px_rgba(79,70,229,0.75)]"
+        className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F0B90B] to-[#D99B06] text-[#0B0E11] shadow-[0_8px_24px_-4px_rgba(240,185,11,0.65)]"
         aria-label="Start trading"
       >
         <Play className="h-5 w-5 fill-current" />

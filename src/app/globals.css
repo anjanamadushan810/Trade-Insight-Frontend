@@ -1,73 +1,73 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   Trade Insight — "Porcelain Daylight & Carbon Indigo" Design System
-   Light-first institutional crispness (60-30-10 rule) + Obsidian Indigo Dark Mode
+   Trade Insight — "Obsidian & Champagne Gold" Pro Exchange Design System
+   Dark-first institutional trading palette (#0B0E11 + #F0B90B + #0ECB81)
    ============================================================================ */
 
 :root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ti-bg-canvas: #0b0e11;
+  --ti-bg-sidebar: #111419;
+  --ti-bg-topbar: rgba(17, 20, 25, 0.92);
+  --ti-bg-surface: #181a20;
+  --ti-bg-elevated: #1e2329;
+  --ti-bg-console: #080a0d;
+
+  --ti-border-subtle: #262b33;
+  --ti-border-strong: #363d47;
+  --ti-border-focus: #f0b90b;
+
+  --ti-accent-primary: #f0b90b;
+  --ti-accent-primary-hover: #fcd535;
+  --ti-accent-glow: rgba(240, 185, 11, 0.2);
+  --ti-accent-secondary: #0ecb81;
+  --ti-accent-secondary-soft: rgba(14, 203, 129, 0.14);
+
+  --ti-profit: #0ecb81;
+  --ti-profit-soft: rgba(14, 203, 129, 0.14);
+  --ti-warning: #f0b90b;
+  --ti-warning-soft: rgba(240, 185, 11, 0.14);
+  --ti-danger: #f6465d;
+  --ti-danger-soft: rgba(246, 70, 93, 0.14);
+
+  --ti-text-primary: #eaecef;
+  --ti-text-secondary: #848e9c;
+  --ti-text-muted: #5e6673;
+  --ti-shadow-card: 0 8px 26px -14px rgba(0, 0, 0, 0.72);
+}
+
 [data-theme="light"] {
   color-scheme: light;
-  --ti-bg-canvas: #f4f6fb;
-  --ti-bg-sidebar: #111318;
-  --ti-bg-topbar: rgba(255, 255, 255, 0.92);
+  --ti-bg-canvas: #f5f6f8;
+  --ti-bg-sidebar: #14161b;
+  --ti-bg-topbar: rgba(255, 255, 255, 0.94);
   --ti-bg-surface: #ffffff;
-  --ti-bg-elevated: #f8fafd;
-  --ti-bg-console: #0f131a;
+  --ti-bg-elevated: #f0f2f5;
+  --ti-bg-console: #0b0e11;
 
-  --ti-border-subtle: #e4e8f0;
-  --ti-border-strong: #cfd6e4;
-  --ti-border-focus: #4f46e5;
+  --ti-border-subtle: #e2e6ed;
+  --ti-border-strong: #cbd2de;
+  --ti-border-focus: #d99b06;
 
-  --ti-accent-primary: #4f46e5;
-  --ti-accent-primary-hover: #4338ca;
-  --ti-accent-glow: rgba(79, 70, 229, 0.16);
-  --ti-accent-secondary: #0ea5e9;
-  --ti-accent-secondary-soft: rgba(14, 165, 233, 0.12);
+  --ti-accent-primary: #d99b06;
+  --ti-accent-primary-hover: #b88204;
+  --ti-accent-glow: rgba(217, 155, 6, 0.18);
+  --ti-accent-secondary: #059669;
+  --ti-accent-secondary-soft: rgba(5, 150, 105, 0.12);
 
   --ti-profit: #059669;
   --ti-profit-soft: rgba(5, 150, 105, 0.12);
   --ti-warning: #d97706;
   --ti-warning-soft: rgba(217, 119, 6, 0.12);
-  --ti-danger: #dc2626;
-  --ti-danger-soft: rgba(220, 38, 38, 0.12);
+  --ti-danger: #e11d48;
+  --ti-danger-soft: rgba(225, 29, 72, 0.12);
 
-  --ti-text-primary: #0f172a;
-  --ti-text-secondary: #475569;
-  --ti-text-muted: #64748b;
-  --ti-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(15, 23, 42, 0.1);
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --ti-bg-canvas: #0b0e14;
-  --ti-bg-sidebar: #090b10;
-  --ti-bg-topbar: rgba(15, 19, 27, 0.9);
-  --ti-bg-surface: #131823;
-  --ti-bg-elevated: #1a2130;
-  --ti-bg-console: #090c12;
-
-  --ti-border-subtle: #202838;
-  --ti-border-strong: #2e394f;
-  --ti-border-focus: #6366f1;
-
-  --ti-accent-primary: #6366f1;
-  --ti-accent-primary-hover: #818cf8;
-  --ti-accent-glow: rgba(99, 102, 241, 0.22);
-  --ti-accent-secondary: #22d3ee;
-  --ti-accent-secondary-soft: rgba(34, 211, 238, 0.14);
-
-  --ti-profit: #10b981;
-  --ti-profit-soft: rgba(16, 185, 129, 0.14);
-  --ti-warning: #f59e0b;
-  --ti-warning-soft: rgba(245, 158, 11, 0.14);
-  --ti-danger: #ef4444;
-  --ti-danger-soft: rgba(239, 68, 68, 0.14);
-
-  --ti-text-primary: #f1f5f9;
-  --ti-text-secondary: #94a3b8;
-  --ti-text-muted: #64748b;
-  --ti-shadow-card: 0 10px 30px -15px rgba(0, 0, 0, 0.65);
+  --ti-text-primary: #111827;
+  --ti-text-secondary: #4b5563;
+  --ti-text-muted: #6b7280;
+  --ti-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 10px 24px -14px rgba(15, 23, 42, 0.1);
 }
 
 @layer base {
