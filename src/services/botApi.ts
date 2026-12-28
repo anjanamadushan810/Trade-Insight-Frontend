@@ -17,6 +17,7 @@ export type ContractKind =
 
 export interface BotStartPayload {
   bot_slug?: string;
+  mode?: "server" | "cloud_pilot";
   market: string;
   contract_type: ContractKind;
   strategy: "martingale" | "fixed" | "anti_martingale";
@@ -130,6 +131,22 @@ export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSe
 
 export async function stopAiAutoTrader(sessionId: number): Promise<BotSessionResponse> {
   const session = await apiFetch<BotSessionResponse>(`/api/v1/bots/${sessionId}/stop`, {
+    method: "POST",
+  });
+  useBotStore.getState().setActiveSession(session);
+  return session;
+}
+
+export async function pauseBotSession(sessionId: number): Promise<BotSessionResponse> {
+  const session = await apiFetch<BotSessionResponse>(`/api/v1/bots/${sessionId}/pause`, {
+    method: "POST",
+  });
+  useBotStore.getState().setActiveSession(session);
+  return session;
+}
+
+export async function resumeBotSession(sessionId: number): Promise<BotSessionResponse> {
+  const session = await apiFetch<BotSessionResponse>(`/api/v1/bots/${sessionId}/resume`, {
     method: "POST",
   });
   useBotStore.getState().setActiveSession(session);

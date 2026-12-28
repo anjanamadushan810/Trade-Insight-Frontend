@@ -8,6 +8,7 @@ import { MultiMarketSuiteWorkspace } from "@/components/bots/MultiMarketSuiteWor
 import { TwinExecutionWorkspace } from "@/components/bots/TwinExecutionWorkspace";
 import { StrategyBotWorkspace } from "@/components/bots/StrategyBotWorkspace";
 import { GrowthEngineWorkspace } from "@/components/bots/GrowthEngineWorkspace";
+import { CloudPilotWorkspace } from "@/components/bots/CloudPilotWorkspace";
 
 export default async function BotWorkspacePage({
   params,
@@ -27,6 +28,7 @@ export default async function BotWorkspacePage({
   if (slug === "precision-strike") return <StrategyBotWorkspace mode="precision-strike" />;
   if (slug === "precision-classic") return <StrategyBotWorkspace mode="precision-classic" />;
   if (slug === "growth-engine") return <GrowthEngineWorkspace />;
+  if (slug === "cloud-pilot") return <CloudPilotWorkspace />;
 
   const tool = FALLBACK_BOOTSTRAP.tools.find((t) => t.slug === slug);
 

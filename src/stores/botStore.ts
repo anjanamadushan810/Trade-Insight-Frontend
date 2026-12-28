@@ -7,6 +7,7 @@ export type BotPhaseStatus =
   | "running"
   | "analyzing"
   | "open_trade"
+  | "paused"
   | "stopped_tp"
   | "stopped_sl"
   | "stopped_manual"
