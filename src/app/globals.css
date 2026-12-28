@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Trade Insight — Design System Tokens ("Obsidian Emerald Quant")
+   Dark-first default with Light Mode ("Alabaster Forest") toggle support.
+   ============================================================================ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ti-bg-canvas: #0a0d12;
+  --ti-bg-sidebar: #0d1117;
+  --ti-bg-topbar: rgba(13, 17, 23, 0.88);
+  --ti-bg-surface: #121720;
+  --ti-bg-elevated: #18202c;
+  --ti-bg-console: #070a0f;
+
+  --ti-border-subtle: #1f2937;
+  --ti-border-strong: #2d3a4b;
+  --ti-border-focus: #10b981;
+
+  --ti-accent-primary: #10b981;
+  --ti-accent-primary-hover: #059669;
+  --ti-accent-glow: rgba(16, 185, 129, 0.16);
+  --ti-accent-secondary: #f59e0b;
+  --ti-accent-secondary-soft: rgba(245, 158, 11, 0.14);
+  --ti-accent-info: #38bdf8;
+  --ti-accent-info-soft: rgba(56, 189, 248, 0.14);
+  --ti-danger: #ef4444;
+  --ti-danger-soft: rgba(239, 68, 68, 0.14);
+
+  --ti-text-primary: #f3f4f6;
+  --ti-text-secondary: #9ca3af;
+  --ti-text-muted: #6b7280;
+  --ti-shadow-card: 0 8px 28px -12px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ti-bg-canvas: #f4f6f4;
+  --ti-bg-sidebar: #072723;
+  --ti-bg-topbar: rgba(255, 255, 255, 0.92);
+  --ti-bg-surface: #ffffff;
+  --ti-bg-elevated: #eef2ef;
+  --ti-bg-console: #0b1412;
+
+  --ti-border-subtle: #dfe5e1;
+  --ti-border-strong: #cbd5cf;
+  --ti-border-focus: #059669;
+
+  --ti-accent-primary: #059669;
+  --ti-accent-primary-hover: #047857;
+  --ti-accent-glow: rgba(5, 150, 105, 0.14);
+  --ti-accent-secondary: #d97706;
+  --ti-accent-secondary-soft: rgba(217, 119, 6, 0.12);
+  --ti-accent-info: #0284c7;
+  --ti-accent-info-soft: rgba(2, 132, 199, 0.12);
+  --ti-danger: #dc2626;
+  --ti-danger-soft: rgba(220, 38, 38, 0.12);
+
+  --ti-text-primary: #0f172a;
+  --ti-text-secondary: #475569;
+  --ti-text-muted: #64748b;
+  --ti-shadow-card: 0 10px 26px -14px rgba(15, 23, 42, 0.12);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--ti-bg-canvas);
+    color: var(--ti-text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ti-border-strong);
+  border-radius: 9999px;
+}
