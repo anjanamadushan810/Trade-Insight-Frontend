@@ -3,15 +3,19 @@
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  Loader2,
   Play,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Terminal,
   Trash2,
 } from "lucide-react";
+import { stopAiAutoTrader } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
+import { useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 
@@ -29,9 +33,16 @@ export function CommandDeck({
   onLaunchClick,
 }: CommandDeckProps) {
   const [logFilter, setLogFilter] = useState<"all" | "trades" | "system">("all");
+  const [stopping, setStopping] = useState(false);
+
   const { symbol, spot, pipSize, lastDigit, digitsHistory, wsStatus } = useTickStore();
   const { entries, clearEntries } = useConsoleStore();
   const user = useAuthStore((s) => s.user);
+  const { live } = useBotStore();
+
+  const isRunning = ["running", "analyzing", "open_trade"].includes(live.status);
+  const winRate =
+    live.tradesCount > 0 ? ((live.winsCount / live.tradesCount) * 100).toFixed(1) : "—";
 
   const digitStats = useMemo(() => {
     const total = digitsHistory.length;
@@ -54,6 +65,32 @@ export function CommandDeck({
     if (logFilter === "all") return entries;
     return entries.filter((e) => e.category === logFilter);
   }, [entries, logFilter]);
+
+  async function handleStop() {
+    if (!live.sessionId || stopping) return;
+    setStopping(true);
+    try {
+      await stopAiAutoTrader(live.sessionId);
+    } finally {
+      setStopping(false);
+    }
+  }
+
+  const statusPill = (() => {
+    if (live.status === "analyzing") return { label: "Analyzing", cls: "border-sky-500/40 bg-sky-500/15 text-sky-400", dot: "bg-sky-400 animate-pulse" };
+    if (live.status === "open_trade") return { label: "Open Trade", cls: "border-emerald-500/45 bg-emerald-500/15 text-emerald-400", dot: "bg-emerald-400 animate-ping" };
+    if (live.status === "running") return { label: "Running", cls: "border-emerald-500/45 bg-emerald-500/15 text-emerald-400", dot: "bg-emerald-400" };
+    if (live.status === "stopped_tp") return { label: "TP Reached", cls: "border-emerald-500/45 bg-emerald-500/15 text-emerald-400", dot: "bg-emerald-400" };
+    if (live.status === "stopped_sl") return { label: "Stop Loss", cls: "border-rose-500/45 bg-rose-500/15 text-rose-400", dot: "bg-rose-400" };
+    if (live.status === "stopped_manual") return { label: "Stopped", cls: "border-amber-500/40 bg-amber-500/10 text-amber-400", dot: "bg-amber-400" };
+    return {
+      label: user ? "Ready" : "Standby",
+      cls: user
+        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+        : "border-slate-600/40 bg-slate-500/10 text-[var(--ti-text-secondary)]",
+      dot: user ? "bg-emerald-400" : "bg-slate-400",
+    };
+  })();
 
   return (
     <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
@@ -78,7 +115,7 @@ export function CommandDeck({
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-500">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Backend-Custody OAuth
+            Risk-Guarded Execution
           </span>
         </div>
 
@@ -88,8 +125,8 @@ export function CommandDeck({
         </h1>
 
         <p className="relative mt-3 max-w-xl text-sm leading-relaxed text-[var(--ti-text-secondary)]">
-          Stream real-time synthetic market digits directly via Tier-A public sockets and execute
-          authenticated automated strategies through Trade Insight&apos;s FastAPI custody gateway.
+          Stream real-time synthetic market digits via Tier-A public sockets and run automated
+          Rise/Fall or Digit bots through FastAPI&apos;s risk-guarded execution engine.
         </p>
 
         {/* Quick Strategy Parameter Chips */}
@@ -125,9 +162,11 @@ export function CommandDeck({
             }}
           >
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ti-text-muted)]">
-              Base Stake
+              {isRunning ? "Active Stake" : "Base Stake"}
             </span>
-            <p className="font-mono-num mt-0.5 text-xs font-bold">${defaultStake.toFixed(2)}</p>
+            <p className="font-mono-num mt-0.5 text-xs font-bold">
+              ${(isRunning ? live.currentStake : defaultStake).toFixed(2)}
+            </p>
           </div>
           <div
             className="rounded-xl border px-3 py-2"
@@ -140,7 +179,7 @@ export function CommandDeck({
               Take Profit
             </span>
             <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-500">
-              +${defaultTakeProfit.toFixed(2)}
+              +${(isRunning ? live.takeProfit : defaultTakeProfit).toFixed(2)}
             </p>
           </div>
           <div
@@ -154,12 +193,12 @@ export function CommandDeck({
               Stop Loss
             </span>
             <p className="font-mono-num mt-0.5 text-xs font-bold text-rose-500">
-              -${defaultStopLoss.toFixed(2)}
+              -${(isRunning ? live.stopLoss : defaultStopLoss).toFixed(2)}
             </p>
           </div>
         </div>
 
-        {/* Live 0-9 Digit Radar (Real Tier-A Public Deriv Ticks!) */}
+        {/* Live 0-9 Digit Radar */}
         <div
           className="relative mt-5 rounded-xl border p-3.5"
           style={{
@@ -194,12 +233,11 @@ export function CommandDeck({
               </div>
             </div>
 
-            <div className="grid grid-cols-10 gap-1.5">
-                {
-                  digitStats.map((b) => {
-                    const isLatest = lastDigit === b.digit;
-                    return (
-                      <div key={b.digit} className="flex flex-col items-center gap-1">
+                  <div className="grid grid-cols-10 gap-1.5">
+                    {digitStats.map((b) => {
+                      const isLatest = lastDigit === b.digit;
+                      return (
+                        <div key={b.digit} className="flex flex-col items-center gap-1">
                           <span className="font-mono-num text-[9px] text-[var(--ti-text-muted)]">
                             {b.pct.toFixed(0)}%
                           </span>
@@ -210,7 +248,7 @@ export function CommandDeck({
                               }`}
                           >
                             <div
-                      className={`w-full rounded-sm transition-all duration-300 ${b.isHot
+                              className={`w-full rounded-sm transition-all duration-300 ${b.isHot
                                   ? "bg-emerald-500"
                                   : b.isCold
                                     ? "bg-amber-500/80"
@@ -219,30 +257,46 @@ export function CommandDeck({
                               style={{ height: `${Math.min(100, Math.max(10, b.pct * 4.5))}%` }}
                             />
                           </div>
-                            <span
-                              className={`font-mono-num text-[10px] font-bold ${isLatest ? "text-emerald-400" : "text-[var(--ti-text-secondary)]"
-                                }`}
-                            >
-                              {b.digit}
-                            </span>
+                          <span
+                            className={`font-mono-num text-[10px] font-bold ${isLatest ? "text-emerald-400" : "text-[var(--ti-text-secondary)]"
+                              }`}
+                          >
+                            {b.digit}
+                          </span>
                         </div>
-                        );
-            })}
-                      </div>
-        </div>
+                      );
+                    })}
+          </div>
+          </div>
 
             {/* Action Buttons */}
             <div className="relative mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onLaunchClick}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_0_28px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 active:scale-[0.98]"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>{user ? "Configure AI Auto Trader" : "Connect Deriv to Trade"}</span>
-              </button>
+              {isRunning ? (
+                <button
+                  type="button"
+                  disabled={stopping}
+                  onClick={() => void handleStop()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-5 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_-6px_rgba(239,68,68,0.7)] transition hover:bg-rose-400 disabled:opacity-60"
+                >
+                  {stopping ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Square className="h-4 w-4 fill-current" />
+                  )}
+                  <span>Stop AI Auto Trader</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onLaunchClick}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_0_28px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 active:scale-[0.98]"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>{user ? "Configure & Start Trading" : "Connect Deriv to Trade"}</span>
+                </button>
+              )}
 
-              <a
+          <a
                 href="#tools-catalog"
                 className="inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition hover:border-emerald-500/40"
                 style={{
@@ -267,71 +321,79 @@ export function CommandDeck({
                 boxShadow: "var(--ti-shadow-card)",
               }}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ti-text-muted)]">
                     AI Auto Trader &bull; Session P/L
                   </p>
-                  <p className="font-mono-num mt-1 text-3xl font-extrabold tracking-tight">
-                    0.00{" "}
-                    <span className="text-base font-semibold text-[var(--ti-text-secondary)]">
-                      {user?.active_account?.currency ?? "USD"}
-                    </span>
-                  </p>
-                </div>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${user
-                        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
-                        : "border-slate-600/40 bg-slate-500/10 text-[var(--ti-text-secondary)]"
+                  <p
+                    className={`font-mono-num mt-1 text-3xl font-extrabold tracking-tight ${live.netPnl > 0
+                        ? "text-emerald-500"
+                        : live.netPnl < 0
+                          ? "text-rose-500"
+                          : ""
                       }`}
                   >
-                    <span
-                      className={`h-2 w-2 rounded-full ${user ? "bg-emerald-400" : "bg-slate-400"
-                        }`}
-                    />
-                    {user ? "Armed (Phase 2 Runner)" : "Standby"}
+                  {live.netPnl > 0 ? "+" : ""}
+                  {live.netPnl.toFixed(2)}{" "}
+                  <span className="text-base font-semibold text-[var(--ti-text-secondary)]">
+                    {user?.active_account?.currency ?? "USD"}
                   </span>
+                </p>
               </div>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${statusPill.cls}`}
+              >
+                <span className={`h-2 w-2 rounded-full ${statusPill.dot}`} />
+                {statusPill.label}
+              </span>
+            </div>
 
-                <div
-                  className="mt-4 grid grid-cols-3 gap-2 border-t pt-3.5 text-center"
-                  style={{ borderColor: "var(--ti-border-subtle)" }}
-                >
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
-                      Strategy
-                    </p>
-                    <p className="mt-0.5 text-xs font-bold">Martingale</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
-                      Trades
-                    </p>
-                    <p className="font-mono-num mt-0.5 text-xs font-bold">0 / 0</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
-                      Win Rate
-                    </p>
-                    <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-500">—</p>
+          <div
+                    className="mt-4 grid grid-cols-3 gap-2 border-t pt-3.5 text-center"
+                    style={{ borderColor: "var(--ti-border-subtle)" }}
+                  >
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                        Step / Stake
+                      </p>
+                      <p className="font-mono-num mt-0.5 text-xs font-bold">
+                        #{live.step + 1} &bull; ${live.currentStake.toFixed(2)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                        Wins / Trades
+                      </p>
+                      <p className="font-mono-num mt-0.5 text-xs font-bold">
+                        {live.winsCount} / {live.tradesCount}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                        Win Rate
+                      </p>
+                      <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-500">
+                        {winRate === "—" ? "—" : `${winRate}%`}
+                      </p>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Live Execution Console */}
-              <div
-                id="execution-console"
-                className="flex flex-1 flex-col overflow-hidden rounded-2xl border"
-                style={{
-                  backgroundColor: "var(--ti-bg-console)",
-                  borderColor: "var(--ti-border-subtle)",
-                }}
-              >
-                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                    <Terminal className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Execution Console</span>
-                  </div>
+                {/* Live Execution Console */}
+                <div
+                  id="execution-console"
+                  className="flex flex-1 flex-col overflow-hidden rounded-2xl border"
+                  style={{
+                    backgroundColor: "var(--ti-bg-console)",
+                    borderColor: "var(--ti-border-subtle)",
+                  }}
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                      <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Execution Console</span>
+                    </div>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1 rounded-lg bg-white/5 p-0.5 text-[11px]">
                         {(["all", "trades", "system"] as const).map((tab) => (
@@ -344,46 +406,46 @@ export function CommandDeck({
                                 : "text-slate-400 hover:text-white"
                               }`}
                           >
-                            {tab}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={clearEntries}
-                        className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-slate-200"
-                        title="Clear console"
-                        aria-label="Clear console"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    { tab }
+                  </button>
+                ))}
                     </div>
-                  </div>
-
-                    <div className="font-mono-num max-h-[210px] min-h-[180px] flex-1 space-y-2 overflow-y-auto p-4 text-xs leading-relaxed text-slate-300">
-                      {filteredLogs.length === 0 ? (
-                        <p className="text-slate-500">No log entries matching current filter.</p>
-                      ) : (
-                        filteredLogs.map((row) => {
-                          const tone =
-                            row.level === "success"
-                              ? "text-emerald-400"
-                              : row.level === "warn"
-                                ? "text-amber-400"
-                                : row.level === "error"
-                                  ? "text-rose-400"
-                                  : "text-sky-400";
-                          return (
-                            <div key={row.id} className="flex gap-2.5">
-                              <span className="shrink-0 text-slate-500">{row.timestamp}</span>
-                              <span className={tone}>{row.message}</span>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
+              <button
+                    type="button"
+                    onClick={clearEntries}
+                    className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-slate-200"
+                    title="Clear console"
+                    aria-label="Clear console"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-              </section>
-              );
+              </div>
+
+              <div className="font-mono-num max-h-[210px] min-h-[180px] flex-1 space-y-2 overflow-y-auto p-4 text-xs leading-relaxed text-slate-300">
+                {filteredLogs.length === 0 ? (
+                  <p className="text-slate-500">No log entries matching current filter.</p>
+                ) : (
+                  filteredLogs.map((row) => {
+                    const tone =
+                      row.level === "success"
+                        ? "text-emerald-400"
+                        : row.level === "warn"
+                          ? "text-amber-400"
+                          : row.level === "error"
+                            ? "text-rose-400"
+                            : "text-sky-400";
+                    return (
+                      <div key={row.id} className="flex gap-2.5">
+                        <span className="shrink-0 text-slate-500">{row.timestamp}</span>
+                        <span className={tone}>{row.message}</span>
+                      </div>
+            );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

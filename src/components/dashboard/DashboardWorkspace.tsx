@@ -9,6 +9,7 @@ import {
   startDerivOAuthPKCE,
   startDevSandboxLogin,
 } from "@/services/derivOAuth";
+import { fetchActiveBotSession, fetchTradeJournal } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -16,15 +17,25 @@ import { SecurityNoticePill, Topbar } from "@/components/layout/Topbar";
 import { MobileDock } from "@/components/layout/MobileDock";
 import { CommandDeck } from "@/components/dashboard/CommandDeck";
 import { ToolsCatalog } from "@/components/dashboard/ToolsCatalog";
+import { AutoTraderDrawer } from "@/components/trading/AutoTraderDrawer";
+import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap }) {
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [traderDrawerOpen, setTraderDrawerOpen] = useState(false);
   const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const user = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    void fetchActiveBotSession().catch(() => null);
+    void fetchTradeJournal().catch(() => null);
+  }, [accessToken]);
 
   useEffect(() => {
     if (!connectModalOpen) return;
@@ -84,8 +95,12 @@ export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap
             defaultStake={bootstrap.default_stake}
             defaultTakeProfit={bootstrap.default_take_profit}
             defaultStopLoss={bootstrap.default_stop_loss}
-            onLaunchClick={() => setConnectModalOpen(true)}
+            onLaunchClick={() =>
+              user ? setTraderDrawerOpen(true) : setConnectModalOpen(true)
+            }
           />
+
+          <TradeJournalPanel />
 
           <ToolsCatalog tools={bootstrap.tools} />
 
@@ -123,7 +138,19 @@ export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap
         </main>
       </div>
 
-      <MobileDock onTradeClick={() => setConnectModalOpen(true)} />
+      <MobileDock
+        onTradeClick={() =>
+          user ? setTraderDrawerOpen(true) : setConnectModalOpen(true)
+        }
+      />
+
+      <AutoTraderDrawer
+        open={traderDrawerOpen}
+        onClose={() => setTraderDrawerOpen(false)}
+        defaultStake={bootstrap.default_stake}
+        defaultTakeProfit={bootstrap.default_take_profit}
+        defaultStopLoss={bootstrap.default_stop_loss}
+      />
 
       {/* Deriv OAuth PKCE & Dev Sandbox Modal */}
       {connectModalOpen && (

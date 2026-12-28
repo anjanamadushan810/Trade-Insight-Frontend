@@ -2,6 +2,7 @@
 
 import { refreshAccessToken } from "@/services/apiClient";
 import { useAuthStore } from "@/stores/authStore";
+import { useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 
 const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:8000";
@@ -100,6 +101,7 @@ class AuthenticatedChannel {
 class TradeInsightSocketCoordinator {
   private positionsChannel: AuthenticatedChannel | null = null;
   private consoleChannel: AuthenticatedChannel | null = null;
+  private botsChannel: AuthenticatedChannel | null = null;
   private activeToken: string | null = null;
 
   syncWithSession(accessToken: string | null): void {
@@ -107,7 +109,12 @@ class TradeInsightSocketCoordinator {
       this.stopAll();
       return;
     }
-    if (this.activeToken === accessToken && this.positionsChannel && this.consoleChannel) {
+    if (
+      this.activeToken === accessToken &&
+      this.positionsChannel &&
+      this.consoleChannel &&
+      this.botsChannel
+    ) {
       return;
     }
     this.stopAll();
@@ -136,16 +143,25 @@ class TradeInsightSocketCoordinator {
       }
     });
 
+    this.botsChannel = new AuthenticatedChannel("/ws/bots", (data) => {
+      if (data.type === "bot_status") {
+        useBotStore.getState().applyBotEvent(data);
+      }
+    });
+
     this.positionsChannel.start();
     this.consoleChannel.start();
+    this.botsChannel.start();
   }
 
   stopAll(): void {
     this.activeToken = null;
     this.positionsChannel?.stop();
     this.consoleChannel?.stop();
+    this.botsChannel?.stop();
     this.positionsChannel = null;
     this.consoleChannel = null;
+    this.botsChannel = null;
   }
 }
 
