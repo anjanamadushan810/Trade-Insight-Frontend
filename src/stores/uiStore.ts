@@ -29,7 +29,7 @@ export const useUiStore = create<ThemeState>()(
       setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
     }),
     {
-      name: "trade-insight-ui-v3",
+      name: "trade-insight-ui-v4",
       partialize: (state) => ({
         theme: state.theme,
         sidebarCollapsed: state.sidebarCollapsed,

@@ -108,21 +108,21 @@ export function WorkspaceShell({
                 <span className="font-semibold text-[var(--ti-text-secondary)]">
                   &copy; {new Date().getFullYear()} Trade Insight
                 </span>
-                <Link href="/guides" className="hover:text-emerald-500">
+                <Link href="/guides" className="hover:text-[#FF5416] transition-colors">
                   Guides
                 </Link>
-                <Link href="/legal/privacy" className="hover:text-emerald-500">
+                <Link href="/legal/privacy" className="hover:text-[#FF5416] transition-colors">
                   Privacy
                 </Link>
-                <Link href="/legal/terms" className="hover:text-emerald-500">
+                <Link href="/legal/terms" className="hover:text-[#FF5416] transition-colors">
                   Terms
                 </Link>
-                <Link href="/legal/disclaimer" className="hover:text-emerald-500">
+                <Link href="/legal/disclaimer" className="hover:text-[#FF5416] transition-colors">
                   Risk Disclaimer
                 </Link>
               </div>
               <span className="font-mono-num text-[11px]">
-                Obsidian Emerald Quant &bull; Backend-Custody Deriv Engine
+                Obsidian Ember Quant &bull; Backend-Custody Deriv Engine
               </span>
             </div>
             <p className="mt-2.5 leading-relaxed">
@@ -157,7 +157,7 @@ export function WorkspaceShell({
               <X className="h-4 w-4" />
             </button>
 
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#F0B90B]/30 bg-[#F0B90B]/15 text-[#F0B90B]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#FF5416]/35 bg-[#FF5416]/15 text-[#FF6B35]">
               <ShieldCheck className="h-6 w-6" />
             </div>
 
@@ -171,7 +171,7 @@ export function WorkspaceShell({
             </p>
 
             {oauthConfigured === false && (
-              <div className="mt-3 rounded-xl border border-[#F0B90B]/35 bg-[#F0B90B]/10 p-3 text-[11px] leading-relaxed text-[#F0B90B]">
+              <div className="mt-3 rounded-xl border border-[#FF5416]/35 bg-[#FF5416]/10 p-3 text-[11px] leading-relaxed text-[#FF7A45]">
                 <strong>Deriv OAuth App ID not configured yet:</strong> Add your OAuth credentials
                 in <code>Trade-Insight-Backend/.env</code> when ready, or click{" "}
                 <strong>Enter Sandbox Account</strong> below to start testing now.
@@ -179,7 +179,7 @@ export function WorkspaceShell({
             )}
 
             {authError && (
-              <div className="mt-3 rounded-xl border border-[#F6465D]/40 bg-[#F6465D]/10 p-2.5 text-xs text-[#F6465D]">
+              <div className="mt-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#EF4444]">
                 {authError}
               </div>
             )}
@@ -189,7 +189,11 @@ export function WorkspaceShell({
                 type="button"
                 disabled={busy || oauthConfigured === false}
                 onClick={() => void handleRealOAuth()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F0B90B] px-4 py-2.5 text-xs font-extrabold text-[#0B0E11] transition hover:bg-[#FCD535] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--ti-cta-primary-bg)",
+                  color: "var(--ti-cta-primary-text)",
+                }}
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                 <span>Log in with Deriv</span>
@@ -199,7 +203,7 @@ export function WorkspaceShell({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSandboxLogin()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0ECB81]/35 bg-[#0ECB81]/10 px-4 py-2.5 text-xs font-bold text-[#0ECB81] transition hover:bg-[#0ECB81]/20 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#22C55E]/35 bg-[#22C55E]/10 px-4 py-2.5 text-xs font-bold text-[#22C55E] transition hover:bg-[#22C55E]/20 disabled:opacity-50"
               >
                 <FlaskConical className="h-4 w-4" />
                 <span>Enter Sandbox Account (Demo &amp; Real)</span>

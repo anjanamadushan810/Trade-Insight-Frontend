@@ -78,13 +78,16 @@ export function Sidebar() {
         title={sidebarCollapsed ? item.label : undefined}
         className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
           active
-            ? "bg-[#F0B90B]/12 text-[#F0B90B] shadow-[inset_3px_0_0_#F0B90B]"
-            : "text-[#848E9C] hover:bg-white/[0.04] hover:text-[#EAECEF]"
+            ? "text-[var(--ti-sidebar-active-text)] shadow-[inset_3px_0_0_#FF5416]"
+            : "text-[var(--ti-text-secondary)] hover:bg-[var(--ti-sidebar-hover)] hover:text-[var(--ti-text-primary)]"
         } ${sidebarCollapsed ? "justify-center px-2" : ""}`}
+        style={active ? { background: "var(--ti-sidebar-active-bg)" } : undefined}
       >
         <Icon
           className={`h-[17px] w-[17px] shrink-0 transition-colors ${
-            active ? "text-[#F0B90B]" : "text-[#5E6673] group-hover:text-[#F0B90B]"
+            active
+              ? "text-[#FF5416]"
+              : "text-[var(--ti-text-muted)] group-hover:text-[#FF5416]"
           }`}
         />
         {!sidebarCollapsed && (
@@ -94,8 +97,8 @@ export function Sidebar() {
               <span
                 className={`ml-auto rounded-md px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide ${
                   item.badge === "LIVE"
-                    ? "bg-[#0ECB81]/15 text-[#0ECB81]"
-                    : "bg-[#F0B90B]/15 text-[#F0B90B]"
+                    ? "bg-[#22C55E]/15 text-[#22C55E]"
+                    : "bg-[#FF5416]/20 text-[#FF6B35]"
                 }`}
               >
                 {item.badge}
@@ -111,26 +114,32 @@ export function Sidebar() {
     <>
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-black/75 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-dvh shrink-0 flex-col border-r border-white/[0.06] transition-all duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-dvh ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh shrink-0 flex-col border-r transition-all duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-dvh ${
           sidebarCollapsed ? "w-[74px]" : "w-[248px]"
         } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
-        style={{ backgroundColor: "var(--ti-bg-sidebar)" }}
+        style={{
+          backgroundColor: "var(--ti-bg-sidebar)",
+          borderColor: "var(--ti-border-subtle)",
+        }}
         aria-label="Primary navigation"
       >
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
+        <div
+          className="flex h-16 shrink-0 items-center justify-between border-b px-4"
+          style={{ borderColor: "var(--ti-border-subtle)" }}
+        >
           <Link href="/" className="overflow-hidden" onClick={() => setMobileMenuOpen(false)}>
             <TradeInsightLogo collapsed={sidebarCollapsed} />
           </Link>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg p-1.5 text-[#848E9C] hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-lg p-1.5 text-[var(--ti-text-secondary)] hover:bg-[var(--ti-sidebar-hover)] hover:text-[var(--ti-text-primary)] lg:hidden"
             aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
@@ -141,24 +150,30 @@ export function Sidebar() {
         {!sidebarCollapsed && activeAcc && (
           <div
             className={`mx-3 mt-4 rounded-xl border p-3 ${
-              isReal
-                ? "border-[#F0B90B]/40 bg-[#F0B90B]/10"
-                : "border-white/10 bg-white/[0.03]"
+              isReal ? "border-[#FF5416]/45 bg-[#FF5416]/10" : ""
             }`}
+            style={
+              isReal
+                ? undefined
+                : {
+                    borderColor: "var(--ti-border-subtle)",
+                    backgroundColor: "var(--ti-sidebar-badge-bg)",
+                  }
+            }
           >
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#848E9C]">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
               <span>{activeAcc.login_id}</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[9.5px] ${
                   isReal
-                    ? "bg-[#F0B90B]/20 text-[#F0B90B]"
-                    : "bg-[#0ECB81]/15 text-[#0ECB81]"
+                    ? "bg-[#FF5416]/20 text-[#FF5416]"
+                    : "bg-[#22C55E]/15 text-[var(--ti-profit)]"
                 }`}
               >
                 {isReal ? "Real Live" : "Demo"}
               </span>
             </div>
-            <p className="font-mono-num mt-1 text-sm font-bold text-[#EAECEF]">
+            <p className="font-mono-num mt-1 text-sm font-bold text-[var(--ti-text-primary)]">
               {activeBalance !== null
                 ? `${activeBalance.toLocaleString(undefined, {
                     minimumFractionDigits: 2,
@@ -172,7 +187,7 @@ export function Sidebar() {
         <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4">
           <div>
             {!sidebarCollapsed && (
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5E6673]">
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ti-text-muted)]">
                 Workspace
               </p>
             )}
@@ -181,7 +196,7 @@ export function Sidebar() {
 
           <div>
             {!sidebarCollapsed && (
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5E6673]">
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ti-text-muted)]">
                 Bot Suite
               </p>
             )}
@@ -190,7 +205,7 @@ export function Sidebar() {
 
           <div>
             {!sidebarCollapsed && (
-              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5E6673]">
+              <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ti-text-muted)]">
                 Resources
               </p>
             )}
@@ -198,29 +213,32 @@ export function Sidebar() {
           </div>
         </nav>
 
-        <div className="shrink-0 border-t border-white/[0.06] p-3 space-y-1">
+        <div
+          className="shrink-0 border-t p-3 space-y-1"
+          style={{ borderColor: "var(--ti-border-subtle)" }}
+        >
           <button
             type="button"
             onClick={toggleTheme}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[#848E9C] hover:bg-white/[0.04] hover:text-[#EAECEF] transition ${
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[var(--ti-text-secondary)] hover:bg-[var(--ti-sidebar-hover)] hover:text-[var(--ti-text-primary)] transition ${
               sidebarCollapsed ? "justify-center px-2" : ""
             }`}
             title="Switch Dark / Light Theme"
           >
             {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-[#F0B90B] shrink-0" />
+              <Sun className="h-4 w-4 text-[#FF6B35] shrink-0" />
             ) : (
-              <Moon className="h-4 w-4 text-[#F0B90B] shrink-0" />
+              <Moon className="h-4 w-4 text-[#EA4C1D] shrink-0" />
             )}
             {!sidebarCollapsed && (
-              <span>{theme === "dark" ? "Light Mode" : "Obsidian Dark"}</span>
+              <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
             )}
           </button>
 
           <button
             type="button"
             onClick={toggleSidebar}
-            className={`hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[#5E6673] hover:bg-white/[0.04] hover:text-[#EAECEF] transition ${
+            className={`hidden lg:flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[var(--ti-text-muted)] hover:bg-[var(--ti-sidebar-hover)] hover:text-[var(--ti-text-primary)] transition ${
               sidebarCollapsed ? "justify-center px-2" : ""
             }`}
             aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}

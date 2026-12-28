@@ -121,7 +121,7 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
               onClick={() => setViewMode("grid")}
               className={`rounded-lg p-1.5 transition ${
                 viewMode === "grid"
-                  ? "bg-[#F0B90B]/15 text-[#F0B90B]"
+                  ? "bg-[#FF5416]/15 text-[#FF6B35]"
                   : "text-[var(--ti-text-muted)]"
               }`}
               aria-label="Grid view"
@@ -133,7 +133,7 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
               onClick={() => setViewMode("list")}
               className={`rounded-lg p-1.5 transition ${
                 viewMode === "list"
-                  ? "bg-[#F0B90B]/15 text-[#F0B90B]"
+                  ? "bg-[#FF5416]/15 text-[#FF6B35]"
                   : "text-[var(--ti-text-muted)]"
               }`}
               aria-label="List view"
@@ -155,8 +155,8 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
               onClick={() => setCategory(cat.key)}
               className={`rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                 active
-                  ? "border-[#F0B90B] bg-[#F0B90B] text-[#0B0E11] shadow-sm"
-                  : "hover:border-[#F0B90B]/40 text-[var(--ti-text-secondary)]"
+                  ? "border-[#FF5416] bg-gradient-to-r from-[#FF5416] to-[#DC2626] text-white shadow-[0_6px_18px_-4px_rgba(255,84,22,0.5)]"
+                  : "hover:border-[#FF5416]/40 text-[var(--ti-text-secondary)]"
               }`}
               style={
                 active
@@ -184,14 +184,14 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
         {filtered.map((tool) => {
           const Icon = ICON_MAP[tool.icon_key] ?? Radar;
           const accent = TOOL_ACCENTS[tool.slug] ?? {
-            box: "bg-[#F0B90B]/12 text-[#F0B90B] border-[#F0B90B]/25",
-            cta: "text-[#F0B90B]",
+            box: "bg-[#FF5416]/12 text-[#FF6B35] border-[#FF5416]/25",
+            cta: "text-[#FF6B35]",
           };
           return (
             <Link
               key={tool.slug}
               href={tool.route}
-              className={`group relative flex rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:border-[#F0B90B]/50 ${
+              className={`group relative flex rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:border-[#FF5416]/50 ${
                 viewMode === "grid" ? "flex-col justify-between gap-4" : "items-center justify-between gap-4"
               }`}
               style={{
@@ -221,7 +221,7 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
                 </div>
 
                 <div className="min-w-0">
-                  <h3 className="truncate text-sm font-extrabold tracking-tight group-hover:text-[#F0B90B] transition-colors">
+                  <h3 className="truncate text-sm font-extrabold tracking-tight group-hover:text-[#FF6B35] transition-colors">
                     {tool.name}
                   </h3>
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--ti-text-secondary)]">

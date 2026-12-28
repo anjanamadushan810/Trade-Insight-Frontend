@@ -107,8 +107,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
             onClick={() => (user ? setAccountOpen((v) => !v) : onConnectClick())}
             className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
               isReal
-                ? "border-[#F0B90B]/50 bg-[#F0B90B]/10"
-                : "hover:border-[#F0B90B]/45"
+                ? "border-[#FF5416]/50 bg-[#FF5416]/12"
+                : "hover:border-[#FF5416]/45"
             }`}
             style={
               isReal
@@ -124,8 +124,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                     isReal
-                      ? "bg-[#F0B90B]/20 text-[#F0B90B]"
-                      : "bg-[#0ECB81]/15 text-[#0ECB81]"
+                      ? "bg-[#FF5416]/20 text-[#FF6B35]"
+                      : "bg-[#22C55E]/15 text-[#22C55E]"
                   }`}
                 >
                   {isReal ? "Real Live" : "Demo"}
@@ -145,7 +145,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
               </>
             ) : (
               <>
-                <span className="rounded-md bg-[#F0B90B]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#F0B90B]">
+                <span className="rounded-md bg-[#FF5416]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#FF6B35]">
                   Guest
                 </span>
                 <span className="font-semibold text-[var(--ti-text-secondary)]">Preview Mode</span>
@@ -176,7 +176,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
               </div>
 
               {user.needs_reconnect && (
-                <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#F0B90B]/40 bg-[#F0B90B]/10 p-2 text-[11px] text-[#F0B90B]">
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-2 text-[11px] text-[#F59E0B]">
                   <RefreshCw className="h-3.5 w-3.5 shrink-0" />
                   <span>Session expired (~1h). Reconnect Deriv to resume live trades.</span>
                 </div>
@@ -193,8 +193,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                       onClick={() => void handleSwitch(acc.login_id)}
                       className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
                         acc.is_active
-                          ? "border-[#F0B90B]/55 bg-[#F0B90B]/10"
-                          : "hover:border-[#F0B90B]/30"
+                          ? "border-[#FF5416]/55 bg-[#FF5416]/12"
+                          : "hover:border-[#FF5416]/35"
                       }`}
                       style={
                         acc.is_active
@@ -209,8 +209,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                         <div
                           className={`flex h-7 w-7 items-center justify-center rounded-lg ${
                             real
-                              ? "bg-[#F0B90B]/15 text-[#F0B90B]"
-                              : "bg-[#0ECB81]/15 text-[#0ECB81]"
+                              ? "bg-[#FF5416]/15 text-[#FF6B35]"
+                              : "bg-[#22C55E]/15 text-[#22C55E]"
                           }`}
                         >
                           {real ? (
@@ -226,7 +226,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                           </div>
                         </div>
                       </div>
-                      {acc.is_active && <Check className="h-4 w-4 text-[#F0B90B]" />}
+                      {acc.is_active && <Check className="h-4 w-4 text-[#FF6B35]" />}
                     </button>
                   );
                 })}
@@ -236,7 +236,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#F6465D]/30 bg-[#F6465D]/10 py-2 text-xs font-semibold text-[#F6465D] hover:bg-[#F6465D]/20"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 py-2 text-xs font-semibold text-[#EF4444] hover:bg-[#EF4444]/20"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Log out</span>
@@ -256,36 +256,36 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
         >
           <span className="relative flex h-2 w-2">
             {wsStatus === "live" && (
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0ECB81] opacity-75" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22C55E] opacity-75" />
             )}
             <span
               className={`relative inline-flex h-2 w-2 rounded-full ${
                 wsStatus === "live"
-                  ? "bg-[#0ECB81]"
+                  ? "bg-[#22C55E]"
                   : wsStatus === "offline"
-                  ? "bg-[#F6465D]"
-                  : "bg-[#F0B90B]"
+                  ? "bg-[#EF4444]"
+                  : "bg-[#FF5416]"
               }`}
             />
           </span>
-          <Activity className="h-3.5 w-3.5 text-[#F0B90B]" />
+          <Activity className="h-3.5 w-3.5 text-[#FF6B35]" />
           <span className="font-semibold">{marketLabel.replace("Volatility ", "V")}</span>
           <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
             {spot !== null ? spot.toFixed(pipSize) : "Syncing..."}
           </span>
           {lastDigit !== null && (
-            <span className="rounded bg-[#F0B90B]/15 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[#F0B90B]">
+            <span className="rounded bg-[#FF5416]/18 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[#FF6B35]">
               D:{lastDigit}
             </span>
           )}
         </div>
       </div>
 
-      {/* Right: Language, Theme, Alerts, Connect Deriv */}
+      {/* Right: Language, Theme, Alerts, Crisp White Login/Connect CTA */}
       <div className="flex items-center gap-2">
         <button
           type="button"
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition hover:border-[#F0B90B]/45"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition hover:border-[#FF5416]/45"
           style={{
             borderColor: "var(--ti-border-subtle)",
             backgroundColor: "var(--ti-bg-surface)",
@@ -299,7 +299,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
         <button
           type="button"
           onClick={toggleTheme}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[#F0B90B]/45"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[#FF5416]/45"
           style={{
             borderColor: "var(--ti-border-subtle)",
             backgroundColor: "var(--ti-bg-surface)",
@@ -308,9 +308,9 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           title="Switch Dark / Light theme"
         >
           {theme === "dark" ? (
-            <Sun className="h-4 w-4 text-[#F0B90B]" />
+            <Sun className="h-4 w-4 text-[#FF6B35]" />
           ) : (
-            <Moon className="h-4 w-4 text-[#D99B06]" />
+            <Moon className="h-4 w-4 text-[#EA4C1D]" />
           )}
         </button>
 
@@ -318,7 +318,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <button
             type="button"
             onClick={() => setAlertsOpen((v) => !v)}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[#F0B90B]/45"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[#FF5416]/45"
             style={{
               borderColor: "var(--ti-border-subtle)",
               backgroundColor: "var(--ti-bg-surface)",
@@ -327,7 +327,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           >
             <Bell className="h-4 w-4" />
             {announcements.length > 0 && (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#F0B90B]" />
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5416]" />
             )}
           </button>
 
@@ -357,7 +357,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                     key={item.id}
                     href={item.target_route}
                     onClick={() => setAlertsOpen(false)}
-                    className="block rounded-xl border p-2.5 transition hover:border-[#F0B90B]/45"
+                    className="block rounded-xl border p-2.5 transition hover:border-[#FF5416]/45"
                     style={{
                       borderColor: "var(--ti-border-subtle)",
                       backgroundColor: "var(--ti-bg-elevated)",
@@ -365,7 +365,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold">{item.title}</span>
-                      <span className="rounded bg-[#F0B90B]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#F0B90B]">
+                      <span className="rounded bg-[#FF5416]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FF6B35]">
                         {item.tag}
                       </span>
                     </div>
@@ -383,7 +383,12 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <button
             type="button"
             onClick={onConnectClick}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#F0B90B] px-3.5 py-2 text-xs font-extrabold text-[#0B0E11] shadow-[0_6px_20px_-6px_rgba(240,185,11,0.6)] transition hover:bg-[#FCD535] active:scale-[0.98]"
+            className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition hover:opacity-90 active:scale-[0.98]"
+            style={{
+              backgroundColor: "var(--ti-cta-primary-bg)",
+              color: "var(--ti-cta-primary-text)",
+              boxShadow: "var(--ti-cta-primary-shadow)",
+            }}
           >
             <LogIn className="h-3.5 w-3.5" />
             <span>Connect Deriv</span>
@@ -392,7 +397,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <button
             type="button"
             onClick={onConnectClick}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#F0B90B] px-3 py-2 text-xs font-extrabold text-[#0B0E11]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5416] px-3.5 py-2 text-xs font-extrabold text-white"
           >
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>Reconnect</span>
@@ -410,7 +415,7 @@ export function SecurityNoticePill() {
   if (!isReal) return null;
 
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-[#F0B90B]/45 bg-[#F0B90B]/10 px-3.5 py-2 text-xs text-[#F0B90B]">
+    <div className="flex items-center gap-2 rounded-xl border border-[#FF5416]/45 bg-[#FF5416]/10 px-3.5 py-2 text-xs text-[#FF6B35]">
       <AlertTriangle className="h-4 w-4 shrink-0" />
       <span>
         <strong>REAL ACCOUNT ACTIVE ({user?.active_account?.login_id}):</strong> Trades executed on
