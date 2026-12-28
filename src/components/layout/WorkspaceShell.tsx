@@ -157,31 +157,29 @@ export function WorkspaceShell({
               <X className="h-4 w-4" />
             </button>
 
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-500">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/15 text-indigo-500">
               <ShieldCheck className="h-6 w-6" />
             </div>
 
             <h3 className="mt-4 text-lg font-extrabold">
-              {user ? "Deriv Connection & Session" : "Connect Your Deriv Account"}
+              {user ? "Deriv Account Session" : "Connect Your Deriv Account"}
             </h3>
 
             <p className="mt-2 text-xs leading-relaxed text-[var(--ti-text-secondary)]">
-              Trade Insight uses <strong>Backend-Custody Deriv OAuth PKCE</strong>. Your Deriv
-              tokens stay encrypted on FastAPI and are never stored in browser cookies or localStorage.
+              Sign in securely with Deriv OAuth to trade on your Demo or Real accounts, or test
+              the platform immediately using the Sandbox Demo account.
             </p>
 
             {oauthConfigured === false && (
-              <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-300">
-                <strong>Deriv App ID / Client ID not set yet:</strong> Add{" "}
-                <code>DERIV_APP_ID</code> &amp; <code>DERIV_OAUTH_CLIENT_ID</code> in{" "}
-                <code>Trade-Insight-Backend/.env</code> when ready. Use{" "}
-                <strong>Dev Sandbox Account</strong> below to test Demo/Real switching and trading
-                right now!
+              <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-600 dark:text-amber-300">
+                <strong>Deriv OAuth App ID not configured yet:</strong> Add your OAuth credentials
+                in <code>Trade-Insight-Backend/.env</code> when ready, or click{" "}
+                <strong>Enter Sandbox Account</strong> below to start testing now.
               </div>
             )}
 
             {authError && (
-              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-400">
+              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-500">
                 {authError}
               </div>
             )}
@@ -191,20 +189,20 @@ export function WorkspaceShell({
                 type="button"
                 disabled={busy || oauthConfigured === false}
                 onClick={() => void handleRealOAuth()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                <span>Log in with Deriv OAuth (PKCE)</span>
+                <span>Log in with Deriv</span>
               </button>
 
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleSandboxLogin()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-4 py-2.5 text-xs font-bold text-sky-400 transition hover:bg-sky-500/20 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 transition hover:bg-indigo-500/20 disabled:opacity-50"
               >
                 <FlaskConical className="h-4 w-4" />
-                <span>Enter Dev Sandbox (Demo + Real Switcher)</span>
+                <span>Enter Sandbox Account (Demo &amp; Real)</span>
               </button>
             </div>
           </div>

@@ -26,21 +26,22 @@ function formatTime(iso?: string): string {
   });
 }
 
+// Static initial timestamps prevent SSR/Client React hydration mismatches.
 export const useConsoleStore = create<ConsoleState>((set) => ({
   entries: [
     {
       id: "init-1",
-      timestamp: formatTime(),
+      timestamp: "READY",
       level: "success",
       category: "system",
-      message: "Trade Insight Terminal ready · Tier-A Public Market Feed active",
+      message: "Trade Insight Terminal initialized — live market stream active.",
     },
     {
       id: "init-2",
-      timestamp: formatTime(),
+      timestamp: "AUTH",
       level: "info",
       category: "system",
-      message: "Deriv tokens are stored strictly server-side via Backend-Custody OAuth PKCE",
+      message: "Connect your Deriv account to activate Demo or Real automated trading.",
     },
   ],
   addEntry: (entry) =>

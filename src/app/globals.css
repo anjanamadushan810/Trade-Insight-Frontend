@@ -1,67 +1,73 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   Trade Insight — Design System Tokens ("Obsidian Emerald Quant")
-   Dark-first default with Light Mode ("Alabaster Forest") toggle support.
+   Trade Insight — "Porcelain Daylight & Carbon Indigo" Design System
+   Light-first institutional crispness (60-30-10 rule) + Obsidian Indigo Dark Mode
    ============================================================================ */
 
 :root,
-[data-theme="dark"] {
-  color-scheme: dark;
-  --ti-bg-canvas: #0a0d12;
-  --ti-bg-sidebar: #0d1117;
-  --ti-bg-topbar: rgba(13, 17, 23, 0.88);
-  --ti-bg-surface: #121720;
-  --ti-bg-elevated: #18202c;
-  --ti-bg-console: #070a0f;
-
-  --ti-border-subtle: #1f2937;
-  --ti-border-strong: #2d3a4b;
-  --ti-border-focus: #10b981;
-
-  --ti-accent-primary: #10b981;
-  --ti-accent-primary-hover: #059669;
-  --ti-accent-glow: rgba(16, 185, 129, 0.16);
-  --ti-accent-secondary: #f59e0b;
-  --ti-accent-secondary-soft: rgba(245, 158, 11, 0.14);
-  --ti-accent-info: #38bdf8;
-  --ti-accent-info-soft: rgba(56, 189, 248, 0.14);
-  --ti-danger: #ef4444;
-  --ti-danger-soft: rgba(239, 68, 68, 0.14);
-
-  --ti-text-primary: #f3f4f6;
-  --ti-text-secondary: #9ca3af;
-  --ti-text-muted: #6b7280;
-  --ti-shadow-card: 0 8px 28px -12px rgba(0, 0, 0, 0.65);
-}
-
 [data-theme="light"] {
   color-scheme: light;
-  --ti-bg-canvas: #f4f6f4;
-  --ti-bg-sidebar: #072723;
+  --ti-bg-canvas: #f4f6fb;
+  --ti-bg-sidebar: #111318;
   --ti-bg-topbar: rgba(255, 255, 255, 0.92);
   --ti-bg-surface: #ffffff;
-  --ti-bg-elevated: #eef2ef;
-  --ti-bg-console: #0b1412;
+  --ti-bg-elevated: #f8fafd;
+  --ti-bg-console: #0f131a;
 
-  --ti-border-subtle: #dfe5e1;
-  --ti-border-strong: #cbd5cf;
-  --ti-border-focus: #059669;
+  --ti-border-subtle: #e4e8f0;
+  --ti-border-strong: #cfd6e4;
+  --ti-border-focus: #4f46e5;
 
-  --ti-accent-primary: #059669;
-  --ti-accent-primary-hover: #047857;
-  --ti-accent-glow: rgba(5, 150, 105, 0.14);
-  --ti-accent-secondary: #d97706;
-  --ti-accent-secondary-soft: rgba(217, 119, 6, 0.12);
-  --ti-accent-info: #0284c7;
-  --ti-accent-info-soft: rgba(2, 132, 199, 0.12);
+  --ti-accent-primary: #4f46e5;
+  --ti-accent-primary-hover: #4338ca;
+  --ti-accent-glow: rgba(79, 70, 229, 0.16);
+  --ti-accent-secondary: #0ea5e9;
+  --ti-accent-secondary-soft: rgba(14, 165, 233, 0.12);
+
+  --ti-profit: #059669;
+  --ti-profit-soft: rgba(5, 150, 105, 0.12);
+  --ti-warning: #d97706;
+  --ti-warning-soft: rgba(217, 119, 6, 0.12);
   --ti-danger: #dc2626;
   --ti-danger-soft: rgba(220, 38, 38, 0.12);
 
   --ti-text-primary: #0f172a;
   --ti-text-secondary: #475569;
   --ti-text-muted: #64748b;
-  --ti-shadow-card: 0 10px 26px -14px rgba(15, 23, 42, 0.12);
+  --ti-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -14px rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ti-bg-canvas: #0b0e14;
+  --ti-bg-sidebar: #090b10;
+  --ti-bg-topbar: rgba(15, 19, 27, 0.9);
+  --ti-bg-surface: #131823;
+  --ti-bg-elevated: #1a2130;
+  --ti-bg-console: #090c12;
+
+  --ti-border-subtle: #202838;
+  --ti-border-strong: #2e394f;
+  --ti-border-focus: #6366f1;
+
+  --ti-accent-primary: #6366f1;
+  --ti-accent-primary-hover: #818cf8;
+  --ti-accent-glow: rgba(99, 102, 241, 0.22);
+  --ti-accent-secondary: #22d3ee;
+  --ti-accent-secondary-soft: rgba(34, 211, 238, 0.14);
+
+  --ti-profit: #10b981;
+  --ti-profit-soft: rgba(16, 185, 129, 0.14);
+  --ti-warning: #f59e0b;
+  --ti-warning-soft: rgba(245, 158, 11, 0.14);
+  --ti-danger: #ef4444;
+  --ti-danger-soft: rgba(239, 68, 68, 0.14);
+
+  --ti-text-primary: #f1f5f9;
+  --ti-text-secondary: #94a3b8;
+  --ti-text-muted: #64748b;
+  --ti-shadow-card: 0 10px 30px -15px rgba(0, 0, 0, 0.65);
 }
 
 @layer base {
@@ -79,7 +85,6 @@
   }
 }
 
-/* Custom thin scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

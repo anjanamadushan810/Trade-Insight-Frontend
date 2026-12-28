@@ -2,9 +2,10 @@
 
 import { useTickStore } from "@/stores/tickStore";
 
-const DERIV_V3_BASE =
-  process.env.NEXT_PUBLIC_DERIV_V3_URL || "wss://ws.derivws.com/websockets/v3";
-const DERIV_APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || "1089";
+// Public Deriv options WebSocket (confirmed live, zero-auth market data)
+const DERIV_PUBLIC_WS_URL =
+  process.env.NEXT_PUBLIC_DERIV_WS_URL ||
+  "wss://api.derivws.com/trading/v1/options/ws/public?l=en&brand=deriv";
 
 class PublicMarketSocket {
   private ws: WebSocket | null = null;
@@ -50,6 +51,7 @@ class PublicMarketSocket {
     this.stopped = true;
     this.clearTimers();
     if (this.ws) {
+      this.ws.onclose = null;
       this.ws.close();
       this.ws = null;
     }
@@ -76,11 +78,9 @@ class PublicMarketSocket {
       this.ws = null;
     }
 
-    const store = useTickStore.getState();
-    store.setWsStatus(this.attempt > 0 ? "reconnecting" : "connecting");
+    useTickStore.getState().setWsStatus(this.attempt > 0 ? "reconnecting" : "connecting");
 
-    const url = `${DERIV_V3_BASE}?app_id=${encodeURIComponent(DERIV_APP_ID)}`;
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(DERIV_PUBLIC_WS_URL);
     this.ws = socket;
 
     socket.onopen = () => {
@@ -93,7 +93,6 @@ class PublicMarketSocket {
         }
       }
 
-      // Keepalive: {"ping": 1} every 30s (never sends authorize or tokens)
       this.pingTimer = setInterval(() => {
         if (socket.readyState === WebSocket.OPEN) {
           socket.send(JSON.stringify({ ping: 1 }));

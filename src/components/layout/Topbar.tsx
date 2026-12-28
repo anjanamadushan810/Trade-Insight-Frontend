@@ -15,7 +15,6 @@ import {
   Menu,
   Moon,
   RefreshCw,
-  ShieldAlert,
   Sun,
   Wallet,
 } from "lucide-react";
@@ -54,14 +53,14 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
       addConsoleEntry({
         level: "info",
         category: "system",
-        message: `Account switched to ${updated.active_account?.login_id} (${updated.active_account?.account_type.toUpperCase()})`,
+        message: `Switched to ${updated.active_account?.login_id} (${updated.active_account?.account_type.toUpperCase()})`,
       });
       setAccountOpen(false);
     } catch (err) {
       addConsoleEntry({
         level: "error",
         category: "system",
-        message: err instanceof Error ? err.message : "Failed to switch account",
+        message: err instanceof Error ? err.message : "Account switch failed",
       });
     } finally {
       setSwitching(null);
@@ -74,7 +73,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
     addConsoleEntry({
       level: "warn",
       category: "system",
-      message: "Signed out of Trade Insight session",
+      message: "Signed out of Trade Insight session.",
     });
   }
 
@@ -86,7 +85,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
         borderColor: "var(--ti-border-subtle)",
       }}
     >
-      {/* Left: Mobile burger + Live Market Pulse + Account Switcher */}
+      {/* Left: Mobile burger + Account Pill + Live Market Feed */}
       <div className="flex items-center gap-2.5 min-w-0">
         <button
           type="button"
@@ -101,40 +100,6 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <Menu className="h-5 w-5" />
         </button>
 
-        {/* Tier-A Live Synthetic Market Pill */}
-        <div
-          className="hidden md:flex items-center gap-2.5 rounded-xl border px-3 py-1.5 text-xs"
-          style={{
-            borderColor: "var(--ti-border-subtle)",
-            backgroundColor: "var(--ti-bg-surface)",
-          }}
-        >
-          <span className="relative flex h-2 w-2">
-            {wsStatus === "live" && (
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            )}
-            <span
-              className={`relative inline-flex h-2 w-2 rounded-full ${
-                wsStatus === "live"
-                  ? "bg-emerald-500"
-                  : wsStatus === "offline"
-                  ? "bg-rose-500"
-                  : "bg-amber-400"
-              }`}
-            />
-          </span>
-          <Activity className="h-3.5 w-3.5 text-emerald-500" />
-          <span className="font-semibold">{marketLabel.replace("Volatility ", "V")}</span>
-          <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
-            {spot !== null ? spot.toFixed(pipSize) : "Connecting..."}
-          </span>
-          {lastDigit !== null && (
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-500">
-              D:{lastDigit}
-            </span>
-          )}
-        </div>
-
         {/* Account Switcher Pill */}
         <div className="relative">
           <button
@@ -143,7 +108,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
             className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition ${
               isReal
                 ? "border-amber-500/45 bg-amber-500/10"
-                : "hover:border-emerald-500/40"
+                : "hover:border-indigo-500/40"
             }`}
             style={
               isReal
@@ -159,8 +124,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                     isReal
-                      ? "bg-amber-500/20 text-amber-400"
-                      : "bg-sky-500/15 text-sky-400"
+                      ? "bg-amber-500/20 text-amber-600 dark:text-amber-400"
+                      : "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
                   }`}
                 >
                   {isReal ? "Real Live" : "Demo"}
@@ -180,10 +145,10 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
               </>
             ) : (
               <>
-                <span className="rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ti-text-secondary)]">
+                <span className="rounded-md bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ti-text-secondary)]">
                   Guest
                 </span>
-                <span className="font-mono-num font-semibold">0.00 USD</span>
+                <span className="font-semibold text-[var(--ti-text-secondary)]">Preview Mode</span>
                 <ChevronDown className="h-3.5 w-3.5 text-[var(--ti-text-muted)]" />
               </>
             )}
@@ -199,7 +164,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
             >
               <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
-                  Linked Accounts {isSandbox ? "(Sandbox)" : ""}
+                  My Accounts {isSandbox ? "· Sandbox" : ""}
                 </span>
                 <button
                   type="button"
@@ -211,9 +176,9 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
               </div>
 
               {user.needs_reconnect && (
-                <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-400">
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-500">
                   <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                  <span>Deriv OAuth grant expired (~1h). Reconnect to refresh live execution.</span>
+                  <span>Session expired (~1h). Reconnect Deriv to resume live trades.</span>
                 </div>
               )}
 
@@ -228,8 +193,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                       onClick={() => void handleSwitch(acc.login_id)}
                       className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
                         acc.is_active
-                          ? "border-emerald-500/50 bg-emerald-500/10"
-                          : "hover:border-emerald-500/30"
+                          ? "border-indigo-500/50 bg-indigo-500/10"
+                          : "hover:border-indigo-500/30"
                       }`}
                       style={
                         acc.is_active
@@ -244,8 +209,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                         <div
                           className={`flex h-7 w-7 items-center justify-center rounded-lg ${
                             real
-                              ? "bg-amber-500/15 text-amber-400"
-                              : "bg-sky-500/15 text-sky-400"
+                              ? "bg-amber-500/15 text-amber-500"
+                              : "bg-indigo-500/15 text-indigo-500"
                           }`}
                         >
                           {real ? (
@@ -261,7 +226,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                           </div>
                         </div>
                       </div>
-                      {acc.is_active && <Check className="h-4 w-4 text-emerald-500" />}
+                      {acc.is_active && <Check className="h-4 w-4 text-indigo-500" />}
                     </button>
                   );
                 })}
@@ -271,27 +236,61 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-500/20"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span>Disconnect Session</span>
+                  <span>Log out</span>
                 </button>
               </div>
             </div>
           )}
         </div>
-      </div>
 
-      {/* Right: Language, Theme, Alerts, Connect/Status */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className="hidden md:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition hover:border-emerald-500/40"
+        {/* Live Market Ticker Pill */}
+        <div
+          className="hidden md:flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs"
           style={{
             borderColor: "var(--ti-border-subtle)",
             backgroundColor: "var(--ti-bg-surface)",
           }}
-          title="Language selector"
+        >
+          <span className="relative flex h-2 w-2">
+            {wsStatus === "live" && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            )}
+            <span
+              className={`relative inline-flex h-2 w-2 rounded-full ${
+                wsStatus === "live"
+                  ? "bg-emerald-500"
+                  : wsStatus === "offline"
+                  ? "bg-rose-500"
+                  : "bg-amber-400"
+              }`}
+            />
+          </span>
+          <Activity className="h-3.5 w-3.5 text-indigo-500" />
+          <span className="font-semibold">{marketLabel.replace("Volatility ", "V")}</span>
+          <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
+            {spot !== null ? spot.toFixed(pipSize) : "Syncing..."}
+          </span>
+          {lastDigit !== null && (
+            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-indigo-500">
+              D:{lastDigit}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Language, Theme, Alerts, Connect Deriv */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition hover:border-indigo-500/40"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+          title="Language"
         >
           <Globe className="h-3.5 w-3.5 text-[var(--ti-text-secondary)]" />
           <span>EN</span>
@@ -300,7 +299,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
         <button
           type="button"
           onClick={toggleTheme}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-emerald-500/40"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-indigo-500/40"
           style={{
             borderColor: "var(--ti-border-subtle)",
             backgroundColor: "var(--ti-bg-surface)",
@@ -308,28 +307,27 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           aria-label="Toggle theme"
           title="Switch Light / Dark theme"
         >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4 text-amber-400" />
+          {theme === "light" ? (
+            <Moon className="h-4 w-4 text-indigo-500" />
           ) : (
-            <Moon className="h-4 w-4 text-emerald-600" />
+            <Sun className="h-4 w-4 text-amber-400" />
           )}
         </button>
 
-        {/* Notifications Popover */}
         <div className="relative">
           <button
             type="button"
             onClick={() => setAlertsOpen((v) => !v)}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-emerald-500/40"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-indigo-500/40"
             style={{
               borderColor: "var(--ti-border-subtle)",
               backgroundColor: "var(--ti-bg-surface)",
             }}
-            aria-label="Platform updates"
+            aria-label="Notifications"
           >
             <Bell className="h-4 w-4" />
             {announcements.length > 0 && (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-indigo-500" />
             )}
           </button>
 
@@ -343,7 +341,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
             >
               <div className="mb-2 flex items-center justify-between px-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
-                  Platform Updates
+                  What&apos;s New
                 </span>
                 <button
                   type="button"
@@ -359,7 +357,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                     key={item.id}
                     href={item.target_route}
                     onClick={() => setAlertsOpen(false)}
-                    className="block rounded-xl border p-2.5 transition hover:border-emerald-500/40"
+                    className="block rounded-xl border p-2.5 transition hover:border-indigo-500/40"
                     style={{
                       borderColor: "var(--ti-border-subtle)",
                       backgroundColor: "var(--ti-bg-elevated)",
@@ -367,7 +365,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold">{item.title}</span>
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-500">
+                      <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-500">
                         {item.tag}
                       </span>
                     </div>
@@ -385,7 +383,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <button
             type="button"
             onClick={onConnectClick}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-[0_0_24px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 active:scale-[0.98]"
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-[0_6px_20px_-6px_rgba(79,70,229,0.7)] transition hover:bg-indigo-500 active:scale-[0.98]"
           >
             <LogIn className="h-3.5 w-3.5" />
             <span>Connect Deriv</span>
@@ -409,30 +407,14 @@ export function SecurityNoticePill() {
   const user = useAuthStore((s) => s.user);
   const isReal = user?.active_account?.account_type === "real";
 
-  if (isReal) {
-    return (
-      <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-400">
-        <AlertTriangle className="h-4 w-4 shrink-0" />
-        <span>
-          <strong>REAL ACCOUNT LIVE ({user?.active_account?.login_id}):</strong> Trades executed on
-          this account use real funds. Verify stake and Stop-Loss limits before launching bots.
-        </span>
-      </div>
-    );
-  }
+  if (!isReal) return null;
 
   return (
-    <div
-      className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs text-[var(--ti-text-secondary)]"
-      style={{
-        borderColor: "var(--ti-border-subtle)",
-        backgroundColor: "var(--ti-bg-surface)",
-      }}
-    >
-      <ShieldAlert className="h-4 w-4 shrink-0 text-emerald-500" />
+    <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-600 dark:text-amber-400">
+      <AlertTriangle className="h-4 w-4 shrink-0" />
       <span>
-        Backend-Custody Active: Deriv OAuth tokens remain encrypted on FastAPI; browser streams
-        Tier-A public market data &amp; Tier-B JWT WebSockets only.
+        <strong>REAL ACCOUNT ACTIVE ({user?.active_account?.login_id}):</strong> Trades executed on
+        this account use live funds. Verify Stake and Stop-Loss limits before launching bots.
       </span>
     </div>
   );
