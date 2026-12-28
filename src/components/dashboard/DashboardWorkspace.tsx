@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldCheck, X } from "lucide-react";
+import { FlaskConical, Loader2, LogIn, ShieldCheck, X } from "lucide-react";
 import type { PlatformBootstrap } from "@/types/platform";
+import {
+  fetchDerivOAuthClient,
+  startDerivOAuthPKCE,
+  startDevSandboxLogin,
+} from "@/services/derivOAuth";
+import { useAuthStore } from "@/stores/authStore";
+import { useConsoleStore } from "@/stores/consoleStore";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SecurityNoticePill, Topbar } from "@/components/layout/Topbar";
 import { MobileDock } from "@/components/layout/MobileDock";
@@ -12,6 +19,53 @@ import { ToolsCatalog } from "@/components/dashboard/ToolsCatalog";
 
 export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap }) {
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const user = useAuthStore((s) => s.user);
+  const addConsoleEntry = useConsoleStore((s) => s.addEntry);
+
+  useEffect(() => {
+    if (!connectModalOpen) return;
+    setAuthError(null);
+    fetchDerivOAuthClient()
+      .then((cfg) => setOauthConfigured(cfg.configured))
+      .catch(() => setOauthConfigured(false));
+  }, [connectModalOpen]);
+
+  async function handleRealOAuth() {
+    setBusy(true);
+    setAuthError(null);
+    try {
+      const res = await startDerivOAuthPKCE();
+      if (!res.started) {
+        setAuthError(res.reason ?? "Deriv OAuth client_id is not set yet.");
+        setBusy(false);
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Failed to start Deriv OAuth");
+      setBusy(false);
+    }
+  }
+
+  async function handleSandboxLogin() {
+    setBusy(true);
+    setAuthError(null);
+    try {
+      const profile = await startDevSandboxLogin();
+      addConsoleEntry({
+        level: "success",
+        category: "system",
+        message: `Connected Sandbox session (${profile.active_account?.login_id} · DEMO). Switch between Demo & Real in the top bar.`,
+      });
+      setConnectModalOpen(false);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Failed to start sandbox session");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="flex min-h-screen w-full">
@@ -58,7 +112,7 @@ export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap
                 </Link>
               </div>
               <span className="font-mono-num text-[11px]">
-                Phase 0 Foundation &bull; Obsidian Emerald Quant
+                Phase 1 Ready &bull; Two-Tier WS + PKCE Custody
               </span>
             </div>
             <p className="mt-2.5 leading-relaxed">
@@ -71,7 +125,7 @@ export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap
 
       <MobileDock onTradeClick={() => setConnectModalOpen(true)} />
 
-      {/* Phase 1 OAuth Preview Modal */}
+      {/* Deriv OAuth PKCE & Dev Sandbox Modal */}
       {connectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div
@@ -94,21 +148,50 @@ export function DashboardWorkspace({ bootstrap }: { bootstrap: PlatformBootstrap
               <ShieldCheck className="h-6 w-6" />
             </div>
 
-            <h3 className="mt-4 text-lg font-extrabold">Connect Your Deriv Account</h3>
+            <h3 className="mt-4 text-lg font-extrabold">
+              {user ? "Deriv Connection & Session" : "Connect Your Deriv Account"}
+            </h3>
+
             <p className="mt-2 text-xs leading-relaxed text-[var(--ti-text-secondary)]">
-              Phase 0 UI shell is ready. In <strong>Phase 1</strong>, this button triggers the
-              backend-custody Deriv OAuth2 PKCE flow (<code className="text-emerald-500">/api/v1/deriv/oauth/client</code> &rarr;{" "}
-              <code className="text-emerald-500">/deriv/callback</code>) so Deriv tokens never touch browser storage.
+              Trade Insight uses <strong>Backend-Custody Deriv OAuth PKCE</strong>. Your Deriv
+              tokens stay encrypted on FastAPI and are never stored in browser cookies or localStorage.
             </p>
 
-            <div className="mt-5 flex justify-end gap-2">
+            {oauthConfigured === false && (
+              <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-300">
+                <strong>Deriv App ID / Client ID not set yet:</strong> Add{" "}
+                <code>DERIV_APP_ID</code> &amp; <code>DERIV_OAUTH_CLIENT_ID</code> in{" "}
+                <code>Trade-Insight-Backend/.env</code> when ready. You can use{" "}
+                <strong>Dev Sandbox Account</strong> below to test Demo/Real switching and Tier-B
+                WebSockets right now!
+              </div>
+            )}
+
+            {authError && (
+              <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-400">
+                {authError}
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2.5">
               <button
                 type="button"
-                onClick={() => setConnectModalOpen(false)}
-                className="rounded-xl border px-4 py-2 text-xs font-semibold"
-                style={{ borderColor: "var(--ti-border-strong)" }}
+                disabled={busy || oauthConfigured === false}
+                onClick={() => void handleRealOAuth()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Got it
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+                <span>Log in with Deriv OAuth (PKCE)</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSandboxLogin()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-4 py-2.5 text-xs font-bold text-sky-400 transition hover:bg-sky-500/20 disabled:opacity-50"
+              >
+                <FlaskConical className="h-4 w-4" />
+                <span>Enter Dev Sandbox (Demo + Real Switcher)</span>
               </button>
             </div>
           </div>

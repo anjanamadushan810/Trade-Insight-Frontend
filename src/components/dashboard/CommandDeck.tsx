@@ -1,7 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowUpRight, Play, ShieldCheck, SlidersHorizontal, Sparkles, Terminal } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  ArrowUpRight,
+  Play,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Terminal,
+  Trash2,
+} from "lucide-react";
+import { publicMarketSocket } from "@/services/publicMarketSocket";
+import { useAuthStore } from "@/stores/authStore";
+import { useConsoleStore } from "@/stores/consoleStore";
+import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 
 interface CommandDeckProps {
   defaultStake: number;
@@ -10,19 +22,6 @@ interface CommandDeckProps {
   onLaunchClick: () => void;
 }
 
-const SAMPLE_DIGIT_BARS = [
-  { digit: 0, pct: 9.2 },
-  { digit: 1, pct: 10.4 },
-  { digit: 2, pct: 8.1 },
-  { digit: 3, pct: 11.8 },
-  { digit: 4, pct: 9.7 },
-  { digit: 5, pct: 12.6 },
-  { digit: 6, pct: 10.1 },
-  { digit: 7, pct: 8.9 },
-  { digit: 8, pct: 10.5 },
-  { digit: 9, pct: 8.7 },
-];
-
 export function CommandDeck({
   defaultStake,
   defaultTakeProfit,
@@ -30,31 +29,35 @@ export function CommandDeck({
   onLaunchClick,
 }: CommandDeckProps) {
   const [logFilter, setLogFilter] = useState<"all" | "trades" | "system">("all");
+  const { symbol, spot, pipSize, lastDigit, digitsHistory, wsStatus } = useTickStore();
+  const { entries, clearEntries } = useConsoleStore();
+  const user = useAuthStore((s) => s.user);
 
-  const consoleRows = [
-    {
-      time: "13:05:01",
-      type: "system",
-      msg: "Trade Insight Terminal initialized (Obsidian Emerald Quant v1.0)",
-      tone: "text-emerald-400",
-    },
-    {
-      time: "13:05:02",
-      type: "system",
-      msg: "Two-tier WebSocket architecture armed: Public Market Feed + FastAPI Auth Gateway",
-      tone: "text-sky-400",
-    },
-    {
-      time: "13:05:03",
-      type: "trades",
-      msg: "Connect your Deriv account via OAuth PKCE to activate live Demo / Real execution.",
-      tone: "text-amber-400",
-    },
-  ].filter((row) => logFilter === "all" || row.type === logFilter);
+  const digitStats = useMemo(() => {
+    const total = digitsHistory.length;
+    const counts = new Array<number>(10).fill(0);
+    for (const d of digitsHistory) {
+      if (d >= 0 && d <= 9) counts[d] += 1;
+    }
+    const pcts = counts.map((c) => (total > 0 ? (c / total) * 100 : 10));
+    const maxPct = Math.max(...pcts);
+    const minPct = Math.min(...pcts);
+    return pcts.map((pct, digit) => ({
+      digit,
+      pct,
+      isHot: total >= 10 && pct === maxPct,
+      isCold: total >= 10 && pct === minPct,
+    }));
+  }, [digitsHistory]);
+
+  const filteredLogs = useMemo(() => {
+    if (logFilter === "all") return entries;
+    return entries.filter((e) => e.category === logFilter);
+  }, [entries, logFilter]);
 
   return (
     <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      {/* Left 7 cols: Asymmetric Quant Hero + Quick Strategy Config */}
+      {/* Left 7 cols: Asymmetric Quant Hero + Live Tier-A Digit Radar */}
       <div
         className="relative overflow-hidden rounded-2xl border p-6 sm:p-7 xl:col-span-7"
         style={{
@@ -63,7 +66,6 @@ export function CommandDeck({
           boxShadow: "var(--ti-shadow-card)",
         }}
       >
-        {/* Subtle emerald radial glow */}
         <div
           className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
           style={{ background: "radial-gradient(circle, #10B981 0%, transparent 70%)" }}
@@ -86,11 +88,11 @@ export function CommandDeck({
         </h1>
 
         <p className="relative mt-3 max-w-xl text-sm leading-relaxed text-[var(--ti-text-secondary)]">
-          Execute rule-based Rise/Fall, Last-Digit Matrix, and Cloud Pilot strategies on Deriv
-          synthetic indices with real-time telemetry and server-enforced risk limits.
+          Stream real-time synthetic market digits directly via Tier-A public sockets and execute
+          authenticated automated strategies through Trade Insight&apos;s FastAPI custody gateway.
         </p>
 
-        {/* Quick Strategy Parameter Preview Chips */}
+        {/* Quick Strategy Parameter Chips */}
         <div className="relative mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <div
             className="rounded-xl border px-3 py-2"
@@ -102,7 +104,18 @@ export function CommandDeck({
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ti-text-muted)]">
               Market
             </span>
-            <p className="mt-0.5 text-xs font-bold">V100 (1s)</p>
+            <select
+              value={symbol}
+              onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
+              className="mt-0.5 w-full bg-transparent text-xs font-bold outline-none cursor-pointer"
+              aria-label="Select synthetic market"
+            >
+              {SUPPORTED_MARKETS.map((m) => (
+                <option key={m.symbol} value={m.symbol} className="bg-slate-900 text-white">
+                  {m.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div
             className="rounded-xl border px-3 py-2"
@@ -146,7 +159,7 @@ export function CommandDeck({
           </div>
         </div>
 
-        {/* Live 0-9 Digit Radar Preview Bar (Replaces BinaryBot Cartoon Mascot) */}
+        {/* Live 0-9 Digit Radar (Real Tier-A Public Deriv Ticks!) */}
         <div
           className="relative mt-5 rounded-xl border p-3.5"
           style={{
@@ -154,146 +167,223 @@ export function CommandDeck({
             backgroundColor: "var(--ti-bg-canvas)",
           }}
         >
-          <div className="mb-2 flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-[var(--ti-text-secondary)]">
-              Digit Radar Preview (0–9 Distribution)
-            </span>
-            <span className="font-mono-num text-[10px] text-emerald-500">
-              Phase 1 Live Feed Ready
-            </span>
-          </div>
-          <div className="grid grid-cols-10 gap-1.5">
-            {SAMPLE_DIGIT_BARS.map((b) => {
-              const hot = b.pct >= 11.5;
-              return (
-                <div key={b.digit} className="flex flex-col items-center gap-1">
-                  <div className="flex h-11 w-full items-end overflow-hidden rounded-md bg-white/5 p-0.5">
-                    <div
-                      className={`w-full rounded-sm transition-all ${
-                        hot ? "bg-emerald-500" : "bg-slate-500/50"
-                      }`}
-                      style={{ height: `${Math.min(100, b.pct * 6.5)}%` }}
-                    />
-                  </div>
-                  <span className="font-mono-num text-[10px] font-bold text-[var(--ti-text-secondary)]">
-                    {b.digit}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="relative mt-5 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onLaunchClick}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_0_28px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 active:scale-[0.98]"
-          >
-            <Play className="h-4 w-4 fill-current" />
-            <span>Start AI Auto Trader</span>
-          </button>
-
-          <a
-            href="#tools-catalog"
-            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition hover:border-emerald-500/40"
-            style={{
-              borderColor: "var(--ti-border-strong)",
-              backgroundColor: "var(--ti-bg-elevated)",
-            }}
-          >
-            <SlidersHorizontal className="h-4 w-4 text-emerald-500" />
-            <span>Explore 12 Tools</span>
-            <ArrowUpRight className="h-4 w-4 text-[var(--ti-text-muted)]" />
-          </a>
-        </div>
-      </div>
-
-      {/* Right 5 cols: Session Telemetry + Live Execution Console */}
-      <div className="flex flex-col gap-4 xl:col-span-5">
-        {/* Session P/L Telemetry Card */}
-        <div
-          className="rounded-2xl border p-5"
-          style={{
-            backgroundColor: "var(--ti-bg-surface)",
-            borderColor: "var(--ti-border-subtle)",
-            boxShadow: "var(--ti-shadow-card)",
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ti-text-muted)]">
-                AI Auto Trader • Session P/L
-              </p>
-              <p className="font-mono-num mt-1 text-3xl font-extrabold tracking-tight">
-                0.00 <span className="text-base font-semibold text-[var(--ti-text-secondary)]">USD</span>
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-600/40 bg-slate-500/10 px-3 py-1 text-xs font-semibold text-[var(--ti-text-secondary)]">
-              <span className="h-2 w-2 rounded-full bg-slate-400" />
-              Standby
-            </span>
-          </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3.5 text-center" style={{ borderColor: "var(--ti-border-subtle)" }}>
-            <div>
-              <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">Strategy</p>
-              <p className="mt-0.5 text-xs font-bold">Martingale</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">Trades</p>
-              <p className="font-mono-num mt-0.5 text-xs font-bold">0 / 0</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">Win Rate</p>
-              <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-500">—</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Execution Console */}
-        <div
-          id="execution-console"
-          className="flex flex-1 flex-col overflow-hidden rounded-2xl border"
-          style={{
-            backgroundColor: "var(--ti-bg-console)",
-            borderColor: "var(--ti-border-subtle)",
-          }}
-        >
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-              <Terminal className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Execution Console</span>
-            </div>
-            <div className="flex items-center gap-1 rounded-lg bg-white/5 p-0.5 text-[11px]">
-              {(["all", "trades", "system"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setLogFilter(tab)}
-                  className={`rounded-md px-2 py-0.5 font-semibold capitalize transition ${
-                    logFilter === tab
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="font-mono-num flex-1 space-y-2 overflow-y-auto p-4 text-xs leading-relaxed text-slate-300 min-h-[175px]">
-            {consoleRows.map((row, idx) => (
-              <div key={idx} className="flex gap-2.5">
-                <span className="shrink-0 text-slate-500">{row.time}</span>
-                <span className={row.tone}>{row.msg}</span>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-[var(--ti-text-secondary)]">
+                  Live Digit Radar (0–9)
+                </span>
+                <span className="font-mono-num rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-[var(--ti-text-muted)]">
+                  {digitsHistory.length} ticks
+                </span>
               </div>
-            ))}
-          </div>
+              <div className="flex items-center gap-2 font-mono-num text-[11px]">
+                <span className="text-[var(--ti-text-secondary)]">
+                  Spot:{" "}
+                  <strong className="text-[var(--ti-text-primary)]">
+                    {spot !== null ? spot.toFixed(pipSize) : "—"}
+                  </strong>
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${wsStatus === "live"
+                      ? "bg-emerald-500/15 text-emerald-500"
+                      : "bg-amber-500/15 text-amber-500"
+                    }`}
+                >
+                  {wsStatus === "live" ? `LAST: ${lastDigit ?? "—"}` : wsStatus.toUpperCase()}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-10 gap-1.5">
+                {
+                  digitStats.map((b) => {
+                    const isLatest = lastDigit === b.digit;
+                    return (
+                      <div key={b.digit} className="flex flex-col items-center gap-1">
+                          <span className="font-mono-num text-[9px] text-[var(--ti-text-muted)]">
+                            {b.pct.toFixed(0)}%
+                          </span>
+                          <div
+                            className={`flex h-12 w-full items-end overflow-hidden rounded-md p-0.5 transition ${isLatest
+                                ? "bg-emerald-500/15 ring-1 ring-emerald-500/60"
+                                : "bg-white/5"
+                              }`}
+                          >
+                            <div
+                      className={`w-full rounded-sm transition-all duration-300 ${b.isHot
+                                  ? "bg-emerald-500"
+                                  : b.isCold
+                                    ? "bg-amber-500/80"
+                                    : "bg-slate-500/55"
+                                }`}
+                              style={{ height: `${Math.min(100, Math.max(10, b.pct * 4.5))}%` }}
+                            />
+                          </div>
+                            <span
+                              className={`font-mono-num text-[10px] font-bold ${isLatest ? "text-emerald-400" : "text-[var(--ti-text-secondary)]"
+                                }`}
+                            >
+                              {b.digit}
+                            </span>
+                        </div>
+                        );
+            })}
+                      </div>
         </div>
-      </div>
-    </section>
-  );
+
+            {/* Action Buttons */}
+            <div className="relative mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onLaunchClick}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-[0_0_28px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 active:scale-[0.98]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>{user ? "Configure AI Auto Trader" : "Connect Deriv to Trade"}</span>
+              </button>
+
+              <a
+                href="#tools-catalog"
+                className="inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition hover:border-emerald-500/40"
+                style={{
+                  borderColor: "var(--ti-border-strong)",
+                  backgroundColor: "var(--ti-bg-elevated)",
+                }}
+              >
+                <SlidersHorizontal className="h-4 w-4 text-emerald-500" />
+                <span>Explore 12 Tools</span>
+                <ArrowUpRight className="h-4 w-4 text-[var(--ti-text-muted)]" />
+              </a>
+            </div>
+          </div>
+
+          {/* Right 5 cols: Session Telemetry + Live Execution Console */}
+          <div className="flex flex-col gap-4 xl:col-span-5">
+            <div
+              className="rounded-2xl border p-5"
+              style={{
+                backgroundColor: "var(--ti-bg-surface)",
+                borderColor: "var(--ti-border-subtle)",
+                boxShadow: "var(--ti-shadow-card)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--ti-text-muted)]">
+                    AI Auto Trader &bull; Session P/L
+                  </p>
+                  <p className="font-mono-num mt-1 text-3xl font-extrabold tracking-tight">
+                    0.00{" "}
+                    <span className="text-base font-semibold text-[var(--ti-text-secondary)]">
+                      {user?.active_account?.currency ?? "USD"}
+                    </span>
+                  </p>
+                </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${user
+                        ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+                        : "border-slate-600/40 bg-slate-500/10 text-[var(--ti-text-secondary)]"
+                      }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${user ? "bg-emerald-400" : "bg-slate-400"
+                        }`}
+                    />
+                    {user ? "Armed (Phase 2 Runner)" : "Standby"}
+                  </span>
+              </div>
+
+                <div
+                  className="mt-4 grid grid-cols-3 gap-2 border-t pt-3.5 text-center"
+                  style={{ borderColor: "var(--ti-border-subtle)" }}
+                >
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                      Strategy
+                    </p>
+                    <p className="mt-0.5 text-xs font-bold">Martingale</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                      Trades
+                    </p>
+                    <p className="font-mono-num mt-0.5 text-xs font-bold">0 / 0</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                      Win Rate
+                    </p>
+                    <p className="font-mono-num mt-0.5 text-xs font-bold text-emerald-500">—</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Execution Console */}
+              <div
+                id="execution-console"
+                className="flex flex-1 flex-col overflow-hidden rounded-2xl border"
+                style={{
+                  backgroundColor: "var(--ti-bg-console)",
+                  borderColor: "var(--ti-border-subtle)",
+                }}
+              >
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                    <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Execution Console</span>
+                  </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1 rounded-lg bg-white/5 p-0.5 text-[11px]">
+                        {(["all", "trades", "system"] as const).map((tab) => (
+                          <button
+                            key={tab}
+                            type="button"
+                            onClick={() => setLogFilter(tab)}
+                            className={`rounded-md px-2 py-0.5 font-semibold capitalize transition ${logFilter === tab
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "text-slate-400 hover:text-white"
+                              }`}
+                          >
+                            {tab}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearEntries}
+                        className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-slate-200"
+                        title="Clear console"
+                        aria-label="Clear console"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                    <div className="font-mono-num max-h-[210px] min-h-[180px] flex-1 space-y-2 overflow-y-auto p-4 text-xs leading-relaxed text-slate-300">
+                      {filteredLogs.length === 0 ? (
+                        <p className="text-slate-500">No log entries matching current filter.</p>
+                      ) : (
+                        filteredLogs.map((row) => {
+                          const tone =
+                            row.level === "success"
+                              ? "text-emerald-400"
+                              : row.level === "warn"
+                                ? "text-amber-400"
+                                : row.level === "error"
+                                  ? "text-rose-400"
+                                  : "text-sky-400";
+                          return (
+                            <div key={row.id} className="flex gap-2.5">
+                              <span className="shrink-0 text-slate-500">{row.timestamp}</span>
+                              <span className={tone}>{row.message}</span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+              );
 }
