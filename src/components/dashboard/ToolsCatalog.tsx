@@ -80,7 +80,7 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
   }, [tools, category, query]);
 
   return (
-    <section id="tools-catalog" className="space-y-4">
+    <section id="tools-catalog" className="scroll-mt-20 space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">
