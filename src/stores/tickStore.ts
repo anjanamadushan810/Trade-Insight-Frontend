@@ -5,11 +5,23 @@ import { create } from "zustand";
 export const SUPPORTED_MARKETS = [
   { symbol: "1HZ100V", label: "Volatility 100 (1s)" },
   { symbol: "1HZ75V", label: "Volatility 75 (1s)" },
+  { symbol: "1HZ50V", label: "Volatility 50 (1s)" },
+  { symbol: "1HZ25V", label: "Volatility 25 (1s)" },
+  { symbol: "1HZ10V", label: "Volatility 10 (1s)" },
   { symbol: "R_100", label: "Volatility 100" },
+  { symbol: "R_75", label: "Volatility 75" },
   { symbol: "R_50", label: "Volatility 50" },
+  { symbol: "R_25", label: "Volatility 25" },
+  { symbol: "R_10", label: "Volatility 10" },
 ] as const;
 
 export type PublicWsStatus = "connecting" | "live" | "reconnecting" | "offline";
+
+export interface TickPoint {
+  quote: number;
+  digit: number;
+  ts: number;
+}
 
 interface TickState {
   symbol: string;
@@ -17,6 +29,7 @@ interface TickState {
   pipSize: number;
   lastDigit: number | null;
   digitsHistory: number[];
+  ticksHistory: TickPoint[];
   wsStatus: PublicWsStatus;
   setSymbol: (symbol: string) => void;
   setWsStatus: (status: PublicWsStatus) => void;
@@ -37,6 +50,7 @@ export const useTickStore = create<TickState>((set, get) => ({
   pipSize: 2,
   lastDigit: null,
   digitsHistory: [],
+  ticksHistory: [],
   wsStatus: "connecting",
   setSymbol: (symbol) =>
     set({
@@ -44,27 +58,38 @@ export const useTickStore = create<TickState>((set, get) => ({
       spot: null,
       lastDigit: null,
       digitsHistory: [],
+      ticksHistory: [],
     }),
   setWsStatus: (wsStatus) => set({ wsStatus }),
   seedHistory: (symbol, quotes, pipSize) => {
     if (get().symbol !== symbol || quotes.length === 0) return;
-    const digits = quotes.slice(-200).map((q) => extractLastDigit(q, pipSize));
-    const latestQuote = quotes[quotes.length - 1];
+    const sliced = quotes.slice(-1000);
+    const now = Date.now();
+    const ticks: TickPoint[] = sliced.map((q, idx) => ({
+      quote: q,
+      digit: extractLastDigit(q, pipSize),
+      ts: now - (sliced.length - idx) * 1000,
+    }));
+    const digits = ticks.map((t) => t.digit);
+    const latestQuote = sliced[sliced.length - 1];
     set({
       spot: latestQuote,
       pipSize,
       lastDigit: digits[digits.length - 1] ?? null,
       digitsHistory: digits,
+      ticksHistory: ticks,
     });
   },
   pushTick: (symbol, quote, pipSize) => {
     if (get().symbol !== symbol) return;
     const digit = extractLastDigit(quote, pipSize);
+    const point: TickPoint = { quote, digit, ts: Date.now() };
     set((state) => ({
       spot: quote,
       pipSize,
       lastDigit: digit,
-      digitsHistory: [...state.digitsHistory.slice(-199), digit],
+      digitsHistory: [...state.digitsHistory.slice(-999), digit],
+      ticksHistory: [...state.ticksHistory.slice(-999), point],
     }));
   },
 }));

@@ -1,13 +1,21 @@
 import Link from "next/link";
 import { ArrowLeft, Layers } from "lucide-react";
 import { FALLBACK_BOOTSTRAP } from "@/lib/catalogFallback";
+import { DigitPulseWorkspace } from "@/components/bots/DigitPulseWorkspace";
+import { DigitPulseProWorkspace } from "@/components/bots/DigitPulseProWorkspace";
+import { TickRadarWorkspace } from "@/components/bots/TickRadarWorkspace";
 
-export default async function BotPlaceholderPage({
+export default async function BotWorkspacePage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+
+  if (slug === "digit-pulse") return <DigitPulseWorkspace />;
+  if (slug === "digit-pulse-pro") return <DigitPulseProWorkspace />;
+  if (slug === "tick-radar") return <TickRadarWorkspace />;
+
   const tool = FALLBACK_BOOTSTRAP.tools.find((t) => t.slug === slug);
 
   return (
@@ -28,7 +36,7 @@ export default async function BotPlaceholderPage({
         <p className="mt-2 text-sm text-[var(--ti-text-secondary)]">
           {tool
             ? tool.tagline
-            : "This trading bot workspace is scheduled for implementation in Phases 3–5."}
+            : "This trading bot workspace is scheduled for implementation in Phases 4–5."}
         </p>
         <div className="mt-6">
           <Link

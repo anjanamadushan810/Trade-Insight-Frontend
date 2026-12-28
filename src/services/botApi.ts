@@ -7,7 +7,15 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 export interface BotStartPayload {
   bot_slug?: string;
   market: string;
-  contract_type: "CALL" | "PUT" | "DIGITEVEN" | "DIGITODD" | "DIGITOVER" | "DIGITUNDER";
+  contract_type:
+    | "CALL"
+    | "PUT"
+    | "DIGITEVEN"
+    | "DIGITODD"
+    | "DIGITOVER"
+    | "DIGITUNDER"
+    | "DIGITMATCH"
+    | "DIGITDIFF";
   strategy: "martingale" | "fixed" | "anti_martingale";
   stake: number;
   take_profit: number;
@@ -16,6 +24,24 @@ export interface BotStartPayload {
   duration_unit?: "t";
   multiplier: number;
   max_steps: number;
+  barrier?: string;
+  confirm_real: boolean;
+}
+
+export interface InstantTradePayload {
+  market: string;
+  contract_type:
+    | "CALL"
+    | "PUT"
+    | "DIGITEVEN"
+    | "DIGITODD"
+    | "DIGITOVER"
+    | "DIGITUNDER"
+    | "DIGITMATCH"
+    | "DIGITDIFF";
+  stake: number;
+  duration?: number;
+  duration_unit?: "t";
   barrier?: string;
   confirm_real: boolean;
 }
@@ -42,6 +68,27 @@ export interface TradeSummaryResponse {
   win_rate: number;
   net_pnl: number;
   trades: TradeLogItem[];
+}
+
+export async function executeInstantTrade(payload: InstantTradePayload): Promise<TradeLogItem> {
+  const trade = await apiFetch<TradeLogItem>("/api/v1/trades/execute", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const state = useBotStore.getState();
+  const nextTotal = state.journalSummary.total_trades + 1;
+  const nextWins = state.journalSummary.wins + (trade.status === "won" ? 1 : 0);
+  const nextLosses = state.journalSummary.losses + (trade.status === "lost" ? 1 : 0);
+  const nextPnl = Math.round((state.journalSummary.net_pnl + trade.profit) * 100) / 100;
+  useBotStore.getState().setJournal({
+    total_trades: nextTotal,
+    wins: nextWins,
+    losses: nextLosses,
+    win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
+    net_pnl: nextPnl,
+    trades: [trade, ...state.trades.filter((t) => t.id !== trade.id)].slice(0, 50),
+  });
+  return trade;
 }
 
 export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSessionResponse> {

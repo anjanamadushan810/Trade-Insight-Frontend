@@ -125,7 +125,7 @@ class PublicMarketSocket {
       JSON.stringify({
         ticks_history: symbol,
         adjust_start_time: 1,
-        count: 100,
+        count: 1000,
         end: "latest",
         style: "ticks",
         subscribe: 1,
