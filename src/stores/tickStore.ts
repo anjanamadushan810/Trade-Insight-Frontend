@@ -23,6 +23,13 @@ export interface TickPoint {
   ts: number;
 }
 
+export interface MarketSnapshot {
+  spot: number;
+  digit: number;
+  pipSize: number;
+  digits: number[];
+}
+
 interface TickState {
   symbol: string;
   spot: number | null;
@@ -30,6 +37,7 @@ interface TickState {
   lastDigit: number | null;
   digitsHistory: number[];
   ticksHistory: TickPoint[];
+  marketSnapshots: Record<string, MarketSnapshot>;
   wsStatus: PublicWsStatus;
   setSymbol: (symbol: string) => void;
   setWsStatus: (status: PublicWsStatus) => void;
@@ -51,6 +59,7 @@ export const useTickStore = create<TickState>((set, get) => ({
   lastDigit: null,
   digitsHistory: [],
   ticksHistory: [],
+  marketSnapshots: {},
   wsStatus: "connecting",
   setSymbol: (symbol) =>
     set({
@@ -81,15 +90,32 @@ export const useTickStore = create<TickState>((set, get) => ({
     });
   },
   pushTick: (symbol, quote, pipSize) => {
-    if (get().symbol !== symbol) return;
     const digit = extractLastDigit(quote, pipSize);
     const point: TickPoint = { quote, digit, ts: Date.now() };
-    set((state) => ({
-      spot: quote,
-      pipSize,
-      lastDigit: digit,
-      digitsHistory: [...state.digitsHistory.slice(-999), digit],
-      ticksHistory: [...state.ticksHistory.slice(-999), point],
-    }));
+    set((state) => {
+      const prevSnap = state.marketSnapshots[symbol];
+      const nextSnapshots = {
+        ...state.marketSnapshots,
+        [symbol]: {
+          spot: quote,
+          digit,
+          pipSize,
+          digits: [...(prevSnap?.digits ?? []).slice(-49), digit],
+        },
+      };
+
+      if (state.symbol !== symbol) {
+        return { marketSnapshots: nextSnapshots };
+      }
+
+      return {
+        spot: quote,
+        pipSize,
+        lastDigit: digit,
+        digitsHistory: [...state.digitsHistory.slice(-999), digit],
+        ticksHistory: [...state.ticksHistory.slice(-999), point],
+        marketSnapshots: nextSnapshots,
+      };
+    });
   },
 }));

@@ -4,18 +4,21 @@ import { useBotStore, type TradeLogItem } from "@/stores/botStore";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
+export type ContractKind =
+  | "CALL"
+  | "PUT"
+  | "DIGITEVEN"
+  | "DIGITODD"
+  | "DIGITOVER"
+  | "DIGITUNDER"
+  | "DIGITMATCH"
+  | "DIGITDIFF"
+  | "ACCU";
+
 export interface BotStartPayload {
   bot_slug?: string;
   market: string;
-  contract_type:
-    | "CALL"
-    | "PUT"
-    | "DIGITEVEN"
-    | "DIGITODD"
-    | "DIGITOVER"
-    | "DIGITUNDER"
-    | "DIGITMATCH"
-    | "DIGITDIFF";
+  contract_type: ContractKind;
   strategy: "martingale" | "fixed" | "anti_martingale";
   stake: number;
   take_profit: number;
@@ -25,25 +28,26 @@ export interface BotStartPayload {
   multiplier: number;
   max_steps: number;
   barrier?: string;
+  growth_rate?: number;
   confirm_real: boolean;
 }
 
 export interface InstantTradePayload {
   market: string;
-  contract_type:
-    | "CALL"
-    | "PUT"
-    | "DIGITEVEN"
-    | "DIGITODD"
-    | "DIGITOVER"
-    | "DIGITUNDER"
-    | "DIGITMATCH"
-    | "DIGITDIFF";
+  contract_type: ContractKind;
   stake: number;
   duration?: number;
   duration_unit?: "t";
   barrier?: string;
+  growth_rate?: number;
   confirm_real: boolean;
+}
+
+export interface BatchTradeResponse {
+  total: number;
+  wins: number;
+  total_profit: number;
+  trades: TradeLogItem[];
 }
 
 export interface BotSessionResponse {
@@ -89,6 +93,30 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
     trades: [trade, ...state.trades.filter((t) => t.id !== trade.id)].slice(0, 50),
   });
   return trade;
+}
+
+export async function executeBatchTrades(
+  trades: InstantTradePayload[],
+  confirmReal: boolean
+): Promise<BatchTradeResponse> {
+  const res = await apiFetch<BatchTradeResponse>("/api/v1/trades/execute-batch", {
+    method: "POST",
+    body: JSON.stringify({ trades, confirm_real: confirmReal }),
+  });
+  const state = useBotStore.getState();
+  const nextTotal = state.journalSummary.total_trades + res.total;
+  const nextWins = state.journalSummary.wins + res.wins;
+  const nextLosses = state.journalSummary.losses + (res.total - res.wins);
+  const nextPnl = Math.round((state.journalSummary.net_pnl + res.total_profit) * 100) / 100;
+  useBotStore.getState().setJournal({
+    total_trades: nextTotal,
+    wins: nextWins,
+    losses: nextLosses,
+    win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
+    net_pnl: nextPnl,
+    trades: [...res.trades, ...state.trades].slice(0, 50),
+  });
+  return res;
 }
 
 export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSessionResponse> {

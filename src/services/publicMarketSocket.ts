@@ -13,11 +13,23 @@ class PublicMarketSocket {
   private attempt = 0;
   private stopped = false;
   private activeSymbol = "1HZ100V";
+  private extraSymbols: Set<string> = new Set();
 
   start(symbol?: string): void {
     if (symbol) this.activeSymbol = symbol;
     this.stopped = false;
     this.connect();
+  }
+
+  subscribeMultiMarkets(symbols: string[]): void {
+    for (const s of symbols) {
+      if (s !== this.activeSymbol && !this.extraSymbols.has(s)) {
+        this.extraSymbols.add(s);
+        if (this.ws?.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({ ticks: s, subscribe: 1 }));
+        }
+      }
+    }
   }
 
   changeSymbol(symbol: string): void {
@@ -75,6 +87,11 @@ class PublicMarketSocket {
       this.attempt = 0;
       useTickStore.getState().setWsStatus("live");
       this.subscribeTicks(this.activeSymbol);
+      for (const extra of this.extraSymbols) {
+        if (extra !== this.activeSymbol) {
+          socket.send(JSON.stringify({ ticks: extra, subscribe: 1 }));
+        }
+      }
 
       // Keepalive: {"ping": 1} every 30s (never sends authorize or tokens)
       this.pingTimer = setInterval(() => {

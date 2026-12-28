@@ -4,6 +4,10 @@ import { FALLBACK_BOOTSTRAP } from "@/lib/catalogFallback";
 import { DigitPulseWorkspace } from "@/components/bots/DigitPulseWorkspace";
 import { DigitPulseProWorkspace } from "@/components/bots/DigitPulseProWorkspace";
 import { TickRadarWorkspace } from "@/components/bots/TickRadarWorkspace";
+import { MultiMarketSuiteWorkspace } from "@/components/bots/MultiMarketSuiteWorkspace";
+import { TwinExecutionWorkspace } from "@/components/bots/TwinExecutionWorkspace";
+import { StrategyBotWorkspace } from "@/components/bots/StrategyBotWorkspace";
+import { GrowthEngineWorkspace } from "@/components/bots/GrowthEngineWorkspace";
 
 export default async function BotWorkspacePage({
   params,
@@ -15,6 +19,14 @@ export default async function BotWorkspacePage({
   if (slug === "digit-pulse") return <DigitPulseWorkspace />;
   if (slug === "digit-pulse-pro") return <DigitPulseProWorkspace />;
   if (slug === "tick-radar") return <TickRadarWorkspace />;
+  if (slug === "multi-strike") return <MultiMarketSuiteWorkspace mode="multi-strike" />;
+  if (slug === "matrix-grid") return <MultiMarketSuiteWorkspace mode="matrix-grid" />;
+  if (slug === "digit-pad") return <MultiMarketSuiteWorkspace mode="digit-pad" />;
+  if (slug === "twin-execution") return <TwinExecutionWorkspace />;
+  if (slug === "strategy-vault") return <StrategyBotWorkspace mode="strategy-vault" />;
+  if (slug === "precision-strike") return <StrategyBotWorkspace mode="precision-strike" />;
+  if (slug === "precision-classic") return <StrategyBotWorkspace mode="precision-classic" />;
+  if (slug === "growth-engine") return <GrowthEngineWorkspace />;
 
   const tool = FALLBACK_BOOTSTRAP.tools.find((t) => t.slug === slug);
 
@@ -36,7 +48,7 @@ export default async function BotWorkspacePage({
         <p className="mt-2 text-sm text-[var(--ti-text-secondary)]">
           {tool
             ? tool.tagline
-            : "This trading bot workspace is scheduled for implementation in Phases 4–5."}
+            : "This server-side bot workspace is scheduled for Phase 5."}
         </p>
         <div className="mt-6">
           <Link
