@@ -171,10 +171,10 @@ export function WorkspaceShell({
             </p>
 
             {oauthConfigured === false && (
-              <div className="mt-3 rounded-xl border border-[#FF5416]/35 bg-[#FF5416]/10 p-3 text-[11px] leading-relaxed text-[#FF7A45]">
-                <strong>Deriv OAuth App ID not configured yet:</strong> Add your OAuth credentials
-                in <code>Trade-Insight-Backend/.env</code> when ready, or click{" "}
-                <strong>Enter Sandbox Account</strong> below to start testing now.
+              <div className="mt-3 rounded-xl border border-[#22C55E]/35 bg-[#22C55E]/10 p-3 text-[11px] leading-relaxed text-[var(--ti-profit)]">
+                <strong>UI &amp; Sandbox Ready:</strong> Deriv App ID can be added later in{" "}
+                <code>Trade-Insight-Backend/.env</code>. Click{" "}
+                <strong>Enter Sandbox Account</strong> below to unlock and test all 12 bots right now.
               </div>
             )}
 
@@ -187,26 +187,31 @@ export function WorkspaceShell({
             <div className="mt-5 space-y-2.5">
               <button
                 type="button"
-                disabled={busy || oauthConfigured === false}
-                onClick={() => void handleRealOAuth()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--ti-cta-primary-bg)",
-                  color: "var(--ti-cta-primary-text)",
-                }}
+                disabled={busy}
+                onClick={() => void handleSandboxLogin()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] px-4 py-3 text-xs font-extrabold text-white shadow-[0_10px_26px_-6px_rgba(255,84,22,0.5)] transition hover:brightness-110 disabled:opacity-50"
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                <span>Log in with Deriv</span>
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FlaskConical className="h-4 w-4" />
+                )}
+                <span>Enter Sandbox Account (Demo &amp; Real)</span>
               </button>
 
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void handleSandboxLogin()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#22C55E]/35 bg-[#22C55E]/10 px-4 py-2.5 text-xs font-bold text-[#22C55E] transition hover:bg-[#22C55E]/20 disabled:opacity-50"
+                disabled={busy || oauthConfigured === false}
+                onClick={() => void handleRealOAuth()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                style={{
+                  borderColor: "var(--ti-border-subtle)",
+                  backgroundColor: "var(--ti-bg-elevated)",
+                  color: "var(--ti-text-primary)",
+                }}
               >
-                <FlaskConical className="h-4 w-4" />
-                <span>Enter Sandbox Account (Demo &amp; Real)</span>
+                <LogIn className="h-4 w-4" />
+                <span>Log in with Deriv (App ID Later)</span>
               </button>
             </div>
           </div>

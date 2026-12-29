@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { LOCAL_UI_SANDBOX_TOKEN } from "@/services/derivOAuth";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { tradeInsightSockets } from "@/services/tradeInsightSocket";
 import { useAuthStore } from "@/stores/authStore";
@@ -16,7 +17,9 @@ export function SocketCoordinator() {
   }, []);
 
   useEffect(() => {
-    tradeInsightSockets.syncWithSession(accessToken);
+    tradeInsightSockets.syncWithSession(
+      accessToken === LOCAL_UI_SANDBOX_TOKEN ? null : accessToken
+    );
   }, [accessToken]);
 
   return null;

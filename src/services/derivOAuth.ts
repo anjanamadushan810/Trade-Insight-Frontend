@@ -1,5 +1,11 @@
 import { apiFetch } from "@/services/apiClient";
-import { useAuthStore, type UserProfile } from "@/stores/authStore";
+import { useAuthStore, type DerivAccount, type UserProfile } from "@/stores/authStore";
+
+export const LOCAL_UI_SANDBOX_TOKEN = "ui-preview-sandbox";
+
+export function isLocalUiSandbox(): boolean {
+  return useAuthStore.getState().accessToken === LOCAL_UI_SANDBOX_TOKEN;
+}
 
 export interface DerivOAuthClientConfig {
   configured: boolean;
@@ -36,10 +42,39 @@ function base64UrlEncode(buffer: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function computeS256Challenge(verifier: string): Promise<string> {
+async function computeS26Challenge(verifier: string): Promise<string> {
   const data = new TextEncoder().encode(verifier);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return base64UrlEncode(digest);
+}
+
+function buildLocalUiSandboxProfile(): UserProfile {
+  const accounts: DerivAccount[] = [
+    {
+      login_id: "VRTC9042108",
+      account_type: "demo",
+      currency: "USD",
+      is_active: true,
+      needs_reconnect: false,
+    },
+    {
+      login_id: "CR7841920",
+      account_type: "real",
+      currency: "USD",
+      is_active: false,
+      needs_reconnect: false,
+    },
+  ];
+  return {
+    id: 9001,
+    deriv_user_id: "SANDBOX_UI",
+    email: "sandbox@tradeinsight.local",
+    display_name: "UI Sandbox Trader",
+    role: "trader",
+    active_account: accounts[0],
+    accounts,
+    needs_reconnect: false,
+  };
 }
 
 export async function fetchDerivOAuthClient(): Promise<DerivOAuthClientConfig> {
@@ -57,7 +92,7 @@ export async function startDerivOAuthPKCE(): Promise<{ started: boolean; reason?
 
   const codeVerifier = randomHex(32); // 64 chars
   const state = randomHex(16); // 32 hex chars
-  const codeChallenge = await computeS256Challenge(codeVerifier);
+  const codeChallenge = await computeS26Challenge(codeVerifier);
   const redirectUri = cfg.redirect_uri || `${window.location.origin}/deriv/callback`;
 
   sessionStorage.setItem(
@@ -116,16 +151,38 @@ export async function exchangeDerivOAuthCode(
 }
 
 export async function startDevSandboxLogin(): Promise<UserProfile> {
-  const session = await apiFetch<AuthSessionResponse>(
-    "/api/v1/deriv/oauth/demo-session",
-    { method: "POST" },
-    false
-  );
-  useAuthStore.getState().setSession(session.access_token, session.refresh_token, session.user);
-  return session.user;
+  try {
+    const session = await apiFetch<AuthSessionResponse>(
+      "/api/v1/deriv/oauth/demo-session",
+      { method: "POST" },
+      false
+    );
+    useAuthStore.getState().setSession(session.access_token, session.refresh_token, session.user);
+    return session.user;
+  } catch {
+    // Fallback to client-side UI Sandbox when backend server is not running
+    const profile = buildLocalUiSandboxProfile();
+    useAuthStore.getState().setSession(LOCAL_UI_SANDBOX_TOKEN, "ui-preview-refresh", profile);
+    useAuthStore.getState().setBalanceSnapshot(10000, false, true);
+    return profile;
+  }
 }
 
 export async function switchDerivAccount(loginId: string): Promise<UserProfile> {
+  if (isLocalUiSandbox()) {
+    const { user, setUser, setBalanceSnapshot } = useAuthStore.getState();
+    if (!user) throw new Error("No active UI Sandbox session");
+    const nextAccounts = user.accounts.map((acc) => ({
+      ...acc,
+      is_active: acc.login_id === loginId,
+    }));
+    const active = nextAccounts.find((a) => a.is_active) ?? nextAccounts[0];
+    const updated: UserProfile = { ...user, accounts: nextAccounts, active_account: active };
+    setUser(updated);
+    setBalanceSnapshot(active.account_type === "real" ? 2500 : 10000, false, true);
+    return updated;
+  }
+
   const user = await apiFetch<UserProfile>("/api/v1/accounts/switch", {
     method: "POST",
     body: JSON.stringify({ login_id: loginId }),
@@ -136,7 +193,9 @@ export async function switchDerivAccount(loginId: string): Promise<UserProfile> 
 
 export async function logoutSession(): Promise<void> {
   try {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" }, false);
+    if (!isLocalUiSandbox()) {
+      await apiFetch("/api/v1/auth/logout", { method: "POST" }, false);
+    }
   } catch {
     // always clear client state
   } finally {
