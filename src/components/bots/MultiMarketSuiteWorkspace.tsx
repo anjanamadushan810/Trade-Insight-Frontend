@@ -24,6 +24,7 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { MatrixGridWorkspace } from "@/components/bots/MatrixGridWorkspace";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type SuiteMode = "multi-strike" | "matrix-grid" | "digit-pad";
@@ -517,44 +518,13 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {user && (
-                  <div
-                    className="flex items-center gap-3 rounded-xl border px-3.5 py-2 text-xs"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-surface)",
-                    }}
-                  >
-                    <div>
-                      <span className="block text-[9.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                        Balance
-                      </span>
-                      <span className="font-mono-num font-extrabold">
-                        ${(activeBalance ?? 0).toFixed(2)} USD
-                      </span>
-                    </div>
-                    <div className="h-6 w-px" style={{ backgroundColor: "var(--ti-border-subtle)" }} />
-                    <div>
-                      <span className="block text-[9.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                        Session P/L
-                      </span>
-                      <span
-                        className="font-mono-num font-extrabold"
-                        style={{
-                          color:
-                            sessionPnl > 0
-                              ? "var(--ti-profit)"
-                              : sessionPnl < 0
-                                ? "var(--ti-danger)"
-                                : "var(--ti-text-primary)",
-                        }}
-                      >
-                        {sessionPnl >= 0 ? "+" : ""}${sessionPnl.toFixed(2)} USD
-                      </span>
-                    </div>
-                  </div>
-                )}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SessionPnlHud
+                  sessionPnl={sessionPnl}
+                  balance={activeBalance}
+                  connected={Boolean(user)}
+                  isAutoRunning={isMultiStrike && autoRunning}
+                />
 
                 {isMultiStrike && autoRunning && (
                   <button

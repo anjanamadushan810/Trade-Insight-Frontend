@@ -28,6 +28,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type TradeFamily = "rise_fall" | "digits";
@@ -477,972 +478,934 @@ export function MatrixGridWorkspace() {
               </div>
             </div>
 
-            {/* Session Summary Pills */}
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <div
-                className="rounded-xl border px-3 py-1.5"
-                style={{
-                  borderColor: "var(--ti-border-subtle)",
-                  backgroundColor: "var(--ti-bg-surface)",
-                }}
-              >
-                <span className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                  Balance:{" "}
-                </span>
-                <span className="font-mono-num font-extrabold text-[var(--ti-text-primary)]">
-                  {activeBalance !== null
-                    ? `$${activeBalance.toLocaleString(undefined, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}`
-                    : "Preview"}
-                </span>
-              </div>
-
-              <div
-                className="rounded-xl border px-3 py-1.5"
-                style={{
-                  borderColor: "var(--ti-border-subtle)",
-                  backgroundColor: "var(--ti-bg-surface)",
-                }}
-              >
-                <span className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                  Session Profit:{" "}
-                </span>
-                <span
-                  className="font-mono-num font-extrabold"
-                  style={{
-                    color:
-                      sessionPnl > 0
-                        ? "var(--ti-profit)"
-                        : sessionPnl < 0
-                          ? "var(--ti-danger)"
-                          : "var(--ti-text-primary)",
-                  }}
-                >
-                  {sessionPnl >= 0 ? "+" : ""}${sessionPnl.toFixed(2)} USD
-                </span>
+              {/* Highlighted Session P/L & Balance HUD */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SessionPnlHud
+                  sessionPnl={sessionPnl}
+                  balance={activeBalance}
+                  connected={Boolean(user)}
+                  isAutoRunning={autoFire}
+                />
               </div>
             </div>
-          </div>
 
-          {/* Main 12-Column Grid */}
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            {/* Left 8 Cols: 10-Market Matrix (5x2 Grid) + Basket History */}
-            <div className="space-y-5 xl:col-span-8">
-              <section
-                className="rounded-2xl border p-4 sm:p-5 space-y-4"
-                style={{
-                  backgroundColor: "var(--ti-bg-surface)",
-                  borderColor: "var(--ti-border-subtle)",
-                  boxShadow: "var(--ti-shadow-card)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Grid3X3 className="h-4 w-4 text-[var(--ti-accent-primary)]" />
-                    <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--ti-text-primary)]">
-                      Markets
-                    </h2>
-                    <span className="font-mono-num text-xs font-bold text-[var(--ti-text-muted)]">
-                      {selectedMarkets.length}/{SUPPORTED_MARKETS.length}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetCycle();
-                        setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
-                      }}
-                      className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
-                      style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
-                      }}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAutoFire(false);
-                        setSelectedMarkets([]);
-                      }}
-                      className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-danger)] cursor-pointer"
-                      style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
-                      }}
-                    >
-                      None
-                    </button>
-                  </div>
-                </div>
-
-                {/* 5x2 Market Cards Grid */}
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
-                  {SUPPORTED_MARKETS.map((mkt) => {
-                    const armed = selectedMarkets.includes(mkt.symbol);
-                    const snap = marketSnapshots[mkt.symbol];
-                    const recentDigits = (snap?.digits ?? []).slice(-5);
-                    const dirs = tickDirs[mkt.symbol] ?? [];
-                    const lastDir = dirs[dirs.length - 1] ?? "up";
-                    const tr = marketTracks[mkt.symbol];
-
-                    const isWonCard = cycleRecovery && Boolean(tr?.wonInCycle);
-                    const isRecovering =
-                      cycleRecovery && Boolean(tr && !tr.wonInCycle && tr.cumLoss > 0);
-
-                    const cardStake = isRecovering && tr ? tr.nextStake : baseStake;
-                    const multRatio =
-                      isRecovering && baseStake > 0 ? Math.round(cardStake / baseStake) : null;
-
-                    const shortName = mkt.label.replace("Volatility ", "Vol ");
-
-                    return (
-                      <button
-                        key={mkt.symbol}
-                        type="button"
-                        onClick={() => toggleMarket(mkt.symbol)}
-                        className="flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 cursor-pointer"
-                        style={{
-                          borderColor: isWonCard
-                            ? "var(--ti-profit)"
-                            : isRecovering
-                              ? "var(--ti-danger)"
-                              : armed
-                                ? "var(--ti-border-strong)"
-                                : "var(--ti-border-subtle)",
-                          backgroundColor: isWonCard
-                            ? "var(--ti-profit-soft)"
-                            : isRecovering
-                              ? "var(--ti-danger-soft)"
-                              : armed
-                                ? "var(--ti-bg-elevated)"
-                                : "var(--ti-bg-surface)",
-                          opacity: armed ? 1 : 0.6,
-                        }}
-                      >
-                        {/* Card Top: Checkbox + Short Label + Live Green Dot */}
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            {armed ? (
-                              <CheckSquare
-                                className="h-3.5 w-3.5 shrink-0"
-                                style={{ color: "var(--ti-accent-primary)" }}
-                              />
-                            ) : (
-                              <Square className="h-3.5 w-3.5 shrink-0 text-[var(--ti-text-muted)]" />
-                            )}
-                            <span className="truncate text-[11.5px] font-extrabold text-[var(--ti-text-primary)]">
-                              {shortName}
-                            </span>
-                          </span>
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: snap ? "var(--ti-profit)" : "var(--ti-text-muted)",
-                            }}
-                          />
-                        </div>
-
-                        {/* Card Center: Adapts to Digits vs Rise/Fall */}
-                        {tradeFamily === "digits" ? (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="font-mono-num text-xl font-black leading-none"
-                                style={{
-                                  color:
-                                    snap && activeContract.barrier !== undefined
-                                      ? (digitDir === "DIGITOVER"
-                                        ? snap.digit > Number(activeContract.barrier)
-                                        : snap.digit < Number(activeContract.barrier))
-                                        ? "var(--ti-profit)"
-                                        : "var(--ti-danger)"
-                                      : "var(--ti-accent-primary)",
-                                }}
-                              >
-                                {snap ? snap.digit : "—"}
-                              </span>
-                              {multRatio && multRatio > 1 && (
-                                <span
-                                  className="rounded-full px-1.5 py-0.5 font-mono-num text-[9.5px] font-black text-white"
-                                  style={{ backgroundColor: "var(--ti-danger)" }}
-                                >
-                                  x{multRatio}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 font-mono-num text-[10.5px]">
-                              {recentDigits.length === 0 ? (
-                                <span className="text-[var(--ti-text-muted)]">Syncing...</span>
-                              ) : (
-                                recentDigits.map((d, idx) => {
-                                  const barrier = Number(activeContract.barrier ?? 0);
-                                  const matchesCondition =
-                                    digitDir === "DIGITOVER" ? d > barrier : d < barrier;
-                                  return (
-                                    <span
-                                      key={idx}
-                                      className="font-bold"
-                                      style={{
-                                        color: matchesCondition
-                                          ? "var(--ti-text-secondary)"
-                                          : "var(--ti-danger)",
-                                      }}
-                                    >
-                                      {d}
-                                    </span>
-                                  );
-                                })
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center gap-2">
-                              {lastDir === "up" ? (
-                                <TrendingUp className="h-5 w-5 text-[var(--ti-profit)]" />
-                              ) : (
-                                <TrendingDown className="h-5 w-5 text-[var(--ti-danger)]" />
-                              )}
-                              {multRatio && multRatio > 1 && (
-                                <span
-                                  className="rounded-full px-1.5 py-0.5 font-mono-num text-[9.5px] font-black text-white"
-                                  style={{ backgroundColor: "var(--ti-danger)" }}
-                                >
-                                  x{multRatio}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-0.5">
-                              {dirs.length === 0 ? (
-                                <span className="font-mono-num text-[10px] text-[var(--ti-text-muted)]">
-                                  Syncing...
-                                </span>
-                              ) : (
-                                dirs.map((d, idx) =>
-                                  d === "up" ? (
-                                    <ArrowUp
-                                      key={idx}
-                                      className="h-3 w-3 text-[var(--ti-profit)]"
-                                    />
-                                  ) : (
-                                    <ArrowDown
-                                      key={idx}
-                                      className="h-3 w-3 text-[var(--ti-danger)]"
-                                    />
-                                  )
-                                )
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Card Footer: Stake / Won status & W · L count */}
-                        <div className="flex items-center justify-between gap-1 border-t pt-1.5 font-mono-num text-[10.5px]" style={{ borderColor: "var(--ti-border-subtle)" }}>
-                          {isWonCard ? (
-                            <span className="inline-flex items-center gap-1 font-extrabold text-[var(--ti-profit)]">
-                              <Check className="h-3 w-3" />
-                              <span>Won</span>
-                            </span>
-                          ) : (
-                            <span
-                              className="font-extrabold"
-                              style={{
-                                color: isRecovering
-                                  ? "var(--ti-danger)"
-                                  : "var(--ti-text-primary)",
-                              }}
-                            >
-                              ${cardStake.toFixed(2)}
-                            </span>
-                          )}
-
-                          <span className="text-[10px] text-[var(--ti-text-muted)]">
-                            {tr && (tr.wins > 0 || tr.losses > 0)
-                              ? `${tr.wins}W · ${tr.losses}L`
-                              : "No trades"}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Basket History Table */}
-              <section
-                className="rounded-2xl border p-4 sm:p-5 space-y-3"
-                style={{
-                  backgroundColor: "var(--ti-bg-surface)",
-                  borderColor: "var(--ti-border-subtle)",
-                  boxShadow: "var(--ti-shadow-card)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
-                    <History className="h-4 w-4 text-[var(--ti-accent-primary)]" />
-                    <span>History</span>
-                  </div>
-                  <span className="font-mono-num text-[11px] text-[var(--ti-text-muted)]">
-                    {basketHistory.length} basket{basketHistory.length === 1 ? "" : "s"} &bull;{" "}
-                    {historyWinRate}% won
-                  </span>
-                </div>
-
-                {isCycleDone && (
-                  <div
-                    className="flex items-center justify-end gap-2 rounded-xl border px-3 py-2 text-xs font-bold"
-                    style={{
-                      borderColor: "var(--ti-profit)",
-                      backgroundColor: "var(--ti-profit-soft)",
-                      color: "var(--ti-profit)",
-                    }}
-                  >
-                    <Check className="h-4 w-4" />
-                    <span>
-                      All {selectedMarkets.length} markets won in {cycleBaskets} basket
-                      {cycleBaskets === 1 ? "" : "s"} &middot; cycle{" "}
-                      {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
-                    </span>
-                  </div>
-                )}
-
-                {basketHistory.length === 0 ? (
-                  <p className="py-5 text-center text-xs text-[var(--ti-text-muted)]">
-                    No baskets yet this session — click Fire on the right to start.
-                  </p>
-                ) : (
-                  <div className="max-h-60 overflow-y-auto overflow-x-auto">
-                    <table className="w-full text-left font-mono-num text-xs">
-                      <thead>
-                        <tr
-                          className="border-b text-[10px] uppercase text-[var(--ti-text-muted)]"
-                          style={{ borderColor: "var(--ti-border-subtle)" }}
-                        >
-                          <th className="py-2 pr-3">#</th>
-                          <th className="py-2 pr-3">Time</th>
-                          <th className="py-2 pr-3">Contract</th>
-                          <th className="py-2 pr-3">W–L</th>
-                          <th className="py-2 pr-3">Staked</th>
-                          <th className="py-2 text-right">P/L</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {basketHistory.map((row) => (
-                          <tr
-                            key={row.id}
-                            className="border-b last:border-b-0"
-                            style={{ borderColor: "var(--ti-border-subtle)" }}
-                          >
-                            <td className="py-2 pr-3 text-[var(--ti-text-muted)]">{row.index}</td>
-                            <td className="py-2 pr-3 text-[var(--ti-text-secondary)]">{row.time}</td>
-                            <td className="py-2 pr-3 font-sans font-bold text-[var(--ti-text-primary)]">
-                              {row.contractLabel}
-                            </td>
-                            <td className="py-2 pr-3">
-                              {row.wins}–{row.total - row.wins}
-                            </td>
-                            <td className="py-2 pr-3">${row.staked.toFixed(2)}</td>
-                            <td
-                              className="py-2 text-right font-extrabold"
-                              style={{
-                                color:
-                                  row.netProfit >= 0 ? "var(--ti-profit)" : "var(--ti-danger)",
-                              }}
-                            >
-                              {row.netProfit >= 0 ? "+" : ""}${row.netProfit.toFixed(2)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </div>
-
-            {/* Right 4 Cols: Clean Basket Controller (No Stop Loss / No Multiplier clutter) */}
-            <aside className="space-y-4 xl:col-span-4">
-              <div
-                className="space-y-4 rounded-2xl border p-5"
-                style={{
-                  backgroundColor: "var(--ti-bg-surface)",
-                  borderColor: "var(--ti-border-subtle)",
-                  boxShadow: "var(--ti-shadow-card)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--ti-text-primary)]">
-                    Basket Control
-                  </h2>
-                  <span
-                    className="rounded-md px-2 py-0.5 font-mono-num text-[11px] font-bold"
-                    style={{
-                      backgroundColor: "var(--ti-accent-glow)",
-                      color: "var(--ti-accent-primary)",
-                    }}
-                  >
-                    {activeRoundMarkets.length} Ready
-                  </span>
-                </div>
-
-                {/* 1. Trade Type + Direction */}
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div>
-                    <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Trade Type
-                    </label>
-                    <div
-                      className="grid grid-cols-2 gap-1 rounded-xl border p-1"
-                      style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setTradeFamily("rise_fall")}
-                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "rise_fall"
-                            ? "bg-[#FF5416] text-white shadow-sm"
-                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
-                      >
-                        <TrendingUp className="h-3 w-3" />
-                        <span>Rise/Fall</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTradeFamily("digits")}
-                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "digits"
-                            ? "bg-[#FF5416] text-white shadow-sm"
-                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
-                      >
-                        <Hash className="h-3 w-3" />
-                        <span>Digits</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Direction
-                    </label>
-                    {tradeFamily === "rise_fall" ? (
-                      <div
-                        className="grid grid-cols-2 gap-1 rounded-xl border p-1"
-                        style={{
-                          borderColor: "var(--ti-border-subtle)",
-                          backgroundColor: "var(--ti-bg-elevated)",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setRiseFallDir("CALL")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "CALL"
-                              ? "bg-[#22C55E] text-white shadow-sm"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                            }`}
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                          <span>Rise</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRiseFallDir("PUT")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "PUT"
-                              ? "bg-[#EF4444] text-white shadow-sm"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                            }`}
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                          <span>Fall</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div
-                        className="grid grid-cols-2 gap-1 rounded-xl border p-1"
-                        style={{
-                          borderColor: "var(--ti-border-subtle)",
-                          backgroundColor: "var(--ti-bg-elevated)",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setDigitDir("DIGITOVER")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITOVER"
-                              ? "bg-[#FF5416] text-white shadow-sm"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                            }`}
-                        >
-                          <ArrowUp className="h-3 w-3" />
-                          <span>Over</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDigitDir("DIGITUNDER")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITUNDER"
-                              ? "bg-[#FF5416] text-white shadow-sm"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                            }`}
-                        >
-                          <ArrowDown className="h-3 w-3" />
-                          <span>Under</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. Digit Risk Mode (Only shown when Digits is active: Safe / High / Max) */}
-                {tradeFamily === "digits" && (
-                  <div>
-                    <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Mode
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {DIGIT_TIERS.map((tier) => {
-                        const active = digitMode === tier.id;
-                        const barrierVal =
-                          digitDir === "DIGITOVER" ? tier.overBarrier : tier.underBarrier;
-                        const dirWord = digitDir === "DIGITOVER" ? "Over" : "Under";
-                        return (
-                          <button
-                            key={tier.id}
-                            type="button"
-                            onClick={() => setDigitMode(tier.id)}
-                            className="rounded-xl border px-2 py-2 text-center transition cursor-pointer"
-                            style={{
-                              borderColor: active
-                                ? "var(--ti-accent-primary)"
-                                : "var(--ti-border-subtle)",
-                              backgroundColor: active
-                                ? "#FF5416"
-                                : "var(--ti-bg-elevated)",
-                              color: active ? "#ffffff" : "var(--ti-text-primary)",
-                            }}
-                          >
-                            <div className="flex items-center justify-center gap-1 text-xs font-extrabold">
-                              {tier.id === "safe" ? (
-                                <Shield className="h-3 w-3" />
-                              ) : tier.id === "high" ? (
-                                <Zap className="h-3 w-3" />
-                              ) : (
-                                <Flame className="h-3 w-3" />
-                              )}
-                              <span>{tier.label}</span>
-                            </div>
-                            <div
-                              className="mt-0.5 font-mono-num text-[10px]"
-                              style={{
-                                opacity: active ? 0.92 : 0.72,
-                              }}
-                            >
-                              {dirWord} {barrierVal} &middot; {tier.winPct}%
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. Stake per Trade Stepper (Only Stake input — zero Stop Loss inputs) */}
-                <div>
-                  <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
-                    Stake Per Trade
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => stepStake(-0.5)}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
-                      style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
-                      }}
-                      aria-label="Decrease stake"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <div className="relative flex-1">
-                      <input
-                        type="number"
-                        min="0.35"
-                        step="0.1"
-                        value={stakePerTrade}
-                        onChange={(e) => setStakePerTrade(e.target.value)}
-                        className="font-mono-num h-10 w-full rounded-xl border px-3 pr-11 text-center text-sm font-extrabold outline-none"
-                        style={{
-                          borderColor: "var(--ti-border-strong)",
-                          backgroundColor: "var(--ti-bg-elevated)",
-                          color: "var(--ti-text-primary)",
-                        }}
-                      />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--ti-text-muted)]">
-                        USD
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => stepStake(0.5)}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
-                      style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
-                      }}
-                      aria-label="Increase stake"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <p className="mt-2 text-[11.5px] leading-snug text-[var(--ti-text-secondary)]">
-                    {activeContract.ruleText}
-                  </p>
-                </div>
-
-                {/* 4. Basket Cost | Each Win Pays */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div
-                    className="rounded-xl border px-3 py-2.5 text-center"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Basket Cost
-                    </div>
-                    <div className="mt-1 font-mono-num text-sm font-extrabold text-[var(--ti-text-primary)]">
-                      {isCycleDone ? (
-                        "—"
-                      ) : (
-                        <>
-                          ${basketCost.toFixed(2)}{" "}
-                          <span className="text-[10.5px] font-medium text-[var(--ti-text-muted)]">
-                            {activeRoundMarkets.length} trades
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div
-                    className="rounded-xl border px-3 py-2.5 text-center"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Each Win Pays
-                    </div>
-                    <div className="mt-1 font-mono-num text-sm font-extrabold text-[var(--ti-profit)]">
-                      {isCycleDone ? (
-                        "—"
-                      ) : (
-                        <>
-                          +${eachWinPays.toFixed(2)}{" "}
-                          <span className="text-[10.5px] font-medium opacity-85">
-                            {activeContract.payoutPctLabel}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 5. Automatic Cycle Recovery Toggle (Zero manual multiplier clutter) */}
-                <div
-                  className="rounded-xl border px-3.5 py-3 space-y-2"
+            {/* Main 12-Column Grid */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+              {/* Left 8 Cols: 10-Market Matrix (5x2 Grid) + Basket History */}
+              <div className="space-y-5 xl:col-span-8">
+                <section
+                  className="rounded-2xl border p-4 sm:p-5 space-y-4"
                   style={{
-                    borderColor: cycleRecovery
-                      ? "var(--ti-accent-primary)"
-                      : "var(--ti-border-subtle)",
-                    backgroundColor: cycleRecovery
-                      ? "var(--ti-accent-glow)"
-                      : "var(--ti-bg-elevated)",
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
-                        <RefreshCw className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
-                        <span>Recovery</span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[var(--ti-text-secondary)]">
-                        A lost market trades again at a stake that wins its loss back, until each one wins.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={cycleRecovery}
-                      onClick={() => {
-                        const next = !cycleRecovery;
-                        setCycleRecovery(next);
-                        if (!next) resetCycle();
-                      }}
-                      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
-                        }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${cycleRecovery ? "translate-x-4.5" : "translate-x-1"
-                          }`}
-                      />
-                    </button>
-                  </div>
-
-                  {cycleRecovery && (
-                    <div
-                      className="flex items-center justify-between border-t pt-2 font-mono-num text-[11px]"
-                      style={{ borderColor: "var(--ti-border-subtle)" }}
-                    >
-                      <span
-                        className="font-bold"
-                        style={{
-                          color: isCycleDone
-                            ? "var(--ti-profit)"
-                            : cyclePnl < 0
-                              ? "var(--ti-danger)"
-                              : "var(--ti-text-secondary)",
-                        }}
-                      >
-                        {isCycleDone ? (
-                          <>
-                            &#10003; All {selectedMarkets.length} markets won &middot;{" "}
-                            {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
-                          </>
-                        ) : (
-                          <>
-                            {cycleWonCount}/{selectedMarkets.length} markets won this cycle &middot;{" "}
-                            {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
-                          </>
-                        )}
-                      </span>
-                      {cycleBaskets > 0 && !isCycleDone && (
-                        <button
-                          type="button"
-                          onClick={resetCycle}
-                          className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* 6. Auto-Fire Switch */}
-                <div
-                  className="rounded-xl border px-3.5 py-2.5"
-                  style={{
-                    borderColor: autoFire
-                      ? "var(--ti-accent-primary)"
-                      : "var(--ti-border-subtle)",
-                    backgroundColor: autoFire
-                      ? "var(--ti-accent-glow)"
-                      : "var(--ti-bg-elevated)",
+                    backgroundColor: "var(--ti-bg-surface)",
+                    borderColor: "var(--ti-border-subtle)",
+                    boxShadow: "var(--ti-shadow-card)",
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
-                        <Zap className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
-                        <span>Auto-Fire</span>
-                      </div>
-                      <p className="mt-0.5 text-[10.5px] text-[var(--ti-text-secondary)]">
-                        {autoFire
-                          ? `Firing automatically every ${autoFireSec}s`
-                          : "Off — press Fire manually below."}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autoFire}
-                      onClick={() => setAutoFire((v) => !v)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${autoFire ? "bg-[#FF5416]" : "bg-black/30"
-                        }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${autoFire ? "translate-x-4.5" : "translate-x-1"
-                          }`}
-                      />
-                    </button>
-                  </div>
-
-                  {autoFire && (
-                    <div
-                      className="mt-2 flex items-center gap-1.5 border-t pt-2"
-                      style={{ borderColor: "var(--ti-border-subtle)" }}
-                    >
-                      <span className="text-[10px] font-semibold text-[var(--ti-text-muted)]">
-                        Interval:
+                    <div className="flex items-center gap-2">
+                      <Grid3X3 className="h-4 w-4 text-[var(--ti-accent-primary)]" />
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--ti-text-primary)]">
+                        Markets
+                      </h2>
+                      <span className="font-mono-num text-xs font-bold text-[var(--ti-text-muted)]">
+                        {selectedMarkets.length}/{SUPPORTED_MARKETS.length}
                       </span>
-                      {([3, 5, 8] as const).map((sec) => (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() => setAutoFireSec(sec)}
-                          className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold cursor-pointer"
-                          style={{
-                            borderColor:
-                              autoFireSec === sec
-                                ? "var(--ti-accent-primary)"
-                                : "var(--ti-border-subtle)",
-                            backgroundColor:
-                              autoFireSec === sec ? "#FF5416" : "var(--ti-bg-surface)",
-                            color: autoFireSec === sec ? "#ffffff" : "var(--ti-text-secondary)",
-                          }}
-                        >
-                          {sec}s
-                        </button>
-                      ))}
                     </div>
-                  )}
-                </div>
 
-                {/* Real Account Guardrail */}
-                {isReal && (
-                  <label
-                    className="flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-[11px]"
-                    style={{
-                      borderColor: "var(--ti-accent-primary)",
-                      backgroundColor: "var(--ti-accent-glow)",
-                      color: "var(--ti-accent-primary)",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={confirmReal}
-                      onChange={(e) => setConfirmReal(e.target.checked)}
-                      className="mt-0.5 accent-[#FF5416]"
-                    />
-                    <span>
-                      Confirm real-money batch execution on{" "}
-                      <strong>{user?.active_account?.login_id}</strong>
-                    </span>
-                  </label>
-                )}
-
-                {errorMsg && (
-                  <div
-                    className="rounded-xl border p-2.5 text-xs font-semibold"
-                    style={{
-                      borderColor: "var(--ti-danger)",
-                      backgroundColor: "var(--ti-danger-soft)",
-                      color: "var(--ti-danger)",
-                    }}
-                  >
-                    {errorMsg}
-                  </div>
-                )}
-
-                {/* 7. Primary Fire / Start New Cycle CTA */}
-                <button
-                  type="button"
-                  disabled={busy || selectedMarkets.length === 0}
-                  onClick={() => void handleFireBasket(openConnectModal)}
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold text-white transition hover:brightness-110 disabled:opacity-50 cursor-pointer ${isCycleDone
-                      ? "bg-[#22C55E] shadow-[0_10px_28px_-6px_rgba(34,197,94,0.5)]"
-                      : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] shadow-[0_10px_28px_-6px_rgba(255,84,22,0.55)]"
-                    }`}
-                >
-                  {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : isCycleDone ? (
-                    <RefreshCw className="h-4 w-4" />
-                  ) : (
-                    <Zap className="h-4 w-4" />
-                  )}
-                  <span>
-                    {isCycleDone
-                      ? "All markets won · Start new cycle"
-                      : `Fire ${activeRoundMarkets.length} × ${activeContract.shortLabel} · ${basketCost.toFixed(2)} USD`}
-                  </span>
-                </button>
-              </div>
-
-              {/* Last Basket Card */}
-              <div
-                className="rounded-2xl border p-4 space-y-2.5"
-                style={{
-                  backgroundColor: "var(--ti-bg-surface)",
-                  borderColor: "var(--ti-border-subtle)",
-                  boxShadow: "var(--ti-shadow-card)",
-                }}
-              >
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--ti-text-muted)]">
-                  <span>Last Basket</span>
-                  {lastBasket && (
-                    <span className="font-mono-num">
-                      #{lastBasket.index} &bull; {lastBasket.time}
-                    </span>
-                  )}
-                </div>
-
-                {lastBasket ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="font-mono-num text-2xl font-black"
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetCycle();
+                          setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
+                        }}
+                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
                         style={{
-                          color:
-                            lastBasket.netProfit >= 0
-                              ? "var(--ti-profit)"
-                              : "var(--ti-danger)",
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
                         }}
                       >
-                        {lastBasket.netProfit >= 0 ? "+" : ""}$
-                        {lastBasket.netProfit.toFixed(2)} USD
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAutoFire(false);
+                          setSelectedMarkets([]);
+                        }}
+                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-danger)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        None
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 5x2 Market Cards Grid */}
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
+                    {SUPPORTED_MARKETS.map((mkt) => {
+                      const armed = selectedMarkets.includes(mkt.symbol);
+                      const snap = marketSnapshots[mkt.symbol];
+                      const recentDigits = (snap?.digits ?? []).slice(-5);
+                      const dirs = tickDirs[mkt.symbol] ?? [];
+                      const lastDir = dirs[dirs.length - 1] ?? "up";
+                      const tr = marketTracks[mkt.symbol];
+
+                      const isWonCard = cycleRecovery && Boolean(tr?.wonInCycle);
+                      const isRecovering =
+                        cycleRecovery && Boolean(tr && !tr.wonInCycle && tr.cumLoss > 0);
+
+                      const cardStake = isRecovering && tr ? tr.nextStake : baseStake;
+                      const multRatio =
+                        isRecovering && baseStake > 0 ? Math.round(cardStake / baseStake) : null;
+
+                      const shortName = mkt.label.replace("Volatility ", "Vol ");
+
+                      return (
+                        <button
+                          key={mkt.symbol}
+                          type="button"
+                          onClick={() => toggleMarket(mkt.symbol)}
+                          className="flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 cursor-pointer"
+                          style={{
+                            borderColor: isWonCard
+                              ? "var(--ti-profit)"
+                              : isRecovering
+                                ? "var(--ti-danger)"
+                                : armed
+                                  ? "var(--ti-border-strong)"
+                                  : "var(--ti-border-subtle)",
+                            backgroundColor: isWonCard
+                              ? "var(--ti-profit-soft)"
+                              : isRecovering
+                                ? "var(--ti-danger-soft)"
+                                : armed
+                                  ? "var(--ti-bg-elevated)"
+                                  : "var(--ti-bg-surface)",
+                            opacity: armed ? 1 : 0.6,
+                          }}
+                        >
+                          {/* Card Top: Checkbox + Short Label + Live Green Dot */}
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {armed ? (
+                                <CheckSquare
+                                  className="h-3.5 w-3.5 shrink-0"
+                                  style={{ color: "var(--ti-accent-primary)" }}
+                                />
+                              ) : (
+                                <Square className="h-3.5 w-3.5 shrink-0 text-[var(--ti-text-muted)]" />
+                              )}
+                              <span className="truncate text-[11.5px] font-extrabold text-[var(--ti-text-primary)]">
+                                {shortName}
+                              </span>
+                            </span>
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: snap ? "var(--ti-profit)" : "var(--ti-text-muted)",
+                              }}
+                            />
+                          </div>
+
+                          {/* Card Center: Adapts to Digits vs Rise/Fall */}
+                          {tradeFamily === "digits" ? (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="font-mono-num text-xl font-black leading-none"
+                                  style={{
+                                    color:
+                                      snap && activeContract.barrier !== undefined
+                                        ? (digitDir === "DIGITOVER"
+                                          ? snap.digit > Number(activeContract.barrier)
+                                          : snap.digit < Number(activeContract.barrier))
+                                          ? "var(--ti-profit)"
+                                          : "var(--ti-danger)"
+                                        : "var(--ti-accent-primary)",
+                                  }}
+                                >
+                                  {snap ? snap.digit : "—"}
+                                </span>
+                                {multRatio && multRatio > 1 && (
+                                  <span
+                                    className="rounded-full px-1.5 py-0.5 font-mono-num text-[9.5px] font-black text-white"
+                                    style={{ backgroundColor: "var(--ti-danger)" }}
+                                  >
+                                    x{multRatio}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1 font-mono-num text-[10.5px]">
+                                {recentDigits.length === 0 ? (
+                                  <span className="text-[var(--ti-text-muted)]">Syncing...</span>
+                                ) : (
+                                  recentDigits.map((d, idx) => {
+                                    const barrier = Number(activeContract.barrier ?? 0);
+                                    const matchesCondition =
+                                      digitDir === "DIGITOVER" ? d > barrier : d < barrier;
+                                    return (
+                                      <span
+                                        key={idx}
+                                        className="font-bold"
+                                        style={{
+                                          color: matchesCondition
+                                            ? "var(--ti-text-secondary)"
+                                            : "var(--ti-danger)",
+                                        }}
+                                      >
+                                        {d}
+                                      </span>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-2">
+                                {lastDir === "up" ? (
+                                  <TrendingUp className="h-5 w-5 text-[var(--ti-profit)]" />
+                                ) : (
+                                  <TrendingDown className="h-5 w-5 text-[var(--ti-danger)]" />
+                                )}
+                                {multRatio && multRatio > 1 && (
+                                  <span
+                                    className="rounded-full px-1.5 py-0.5 font-mono-num text-[9.5px] font-black text-white"
+                                    style={{ backgroundColor: "var(--ti-danger)" }}
+                                  >
+                                    x{multRatio}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-0.5">
+                                {dirs.length === 0 ? (
+                                  <span className="font-mono-num text-[10px] text-[var(--ti-text-muted)]">
+                                    Syncing...
+                                  </span>
+                                ) : (
+                                  dirs.map((d, idx) =>
+                                    d === "up" ? (
+                                      <ArrowUp
+                                        key={idx}
+                                        className="h-3 w-3 text-[var(--ti-profit)]"
+                                      />
+                                    ) : (
+                                      <ArrowDown
+                                        key={idx}
+                                        className="h-3 w-3 text-[var(--ti-danger)]"
+                                      />
+                                    )
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Card Footer: Stake / Won status & W · L count */}
+                          <div className="flex items-center justify-between gap-1 border-t pt-1.5 font-mono-num text-[10.5px]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                            {isWonCard ? (
+                              <span className="inline-flex items-center gap-1 font-extrabold text-[var(--ti-profit)]">
+                                <Check className="h-3 w-3" />
+                                <span>Won</span>
+                              </span>
+                            ) : (
+                              <span
+                                className="font-extrabold"
+                                style={{
+                                  color: isRecovering
+                                    ? "var(--ti-danger)"
+                                    : "var(--ti-text-primary)",
+                                }}
+                              >
+                                ${cardStake.toFixed(2)}
+                              </span>
+                            )}
+
+                            <span className="text-[10px] text-[var(--ti-text-muted)]">
+                              {tr && (tr.wins > 0 || tr.losses > 0)
+                                ? `${tr.wins}W · ${tr.losses}L`
+                                : "No trades"}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Basket History Table */}
+                <section
+                  className="rounded-2xl border p-4 sm:p-5 space-y-3"
+                  style={{
+                    backgroundColor: "var(--ti-bg-surface)",
+                    borderColor: "var(--ti-border-subtle)",
+                    boxShadow: "var(--ti-shadow-card)",
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
+                      <History className="h-4 w-4 text-[var(--ti-accent-primary)]" />
+                      <span>History</span>
+                    </div>
+                    <span className="font-mono-num text-[11px] text-[var(--ti-text-muted)]">
+                      {basketHistory.length} basket{basketHistory.length === 1 ? "" : "s"} &bull;{" "}
+                      {historyWinRate}% won
+                    </span>
+                  </div>
+
+                  {isCycleDone && (
+                    <div
+                      className="flex items-center justify-end gap-2 rounded-xl border px-3 py-2 text-xs font-bold"
+                      style={{
+                        borderColor: "var(--ti-profit)",
+                        backgroundColor: "var(--ti-profit-soft)",
+                        color: "var(--ti-profit)",
+                      }}
+                    >
+                      <Check className="h-4 w-4" />
+                      <span>
+                        All {selectedMarkets.length} markets won in {cycleBaskets} basket
+                        {cycleBaskets === 1 ? "" : "s"} &middot; cycle{" "}
+                        {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
                       </span>
-                      <div className="flex items-center gap-1.5 font-mono-num text-xs font-extrabold">
-                        <span
-                          className="rounded-md px-2 py-0.5"
-                          style={{
-                            backgroundColor: "var(--ti-profit-soft)",
-                            color: "var(--ti-profit)",
-                          }}
+                    </div>
+                  )}
+
+                  {basketHistory.length === 0 ? (
+                    <p className="py-5 text-center text-xs text-[var(--ti-text-muted)]">
+                      No baskets yet this session — click Fire on the right to start.
+                    </p>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto overflow-x-auto">
+                      <table className="w-full text-left font-mono-num text-xs">
+                        <thead>
+                          <tr
+                            className="border-b text-[10px] uppercase text-[var(--ti-text-muted)]"
+                            style={{ borderColor: "var(--ti-border-subtle)" }}
+                          >
+                            <th className="py-2 pr-3">#</th>
+                            <th className="py-2 pr-3">Time</th>
+                            <th className="py-2 pr-3">Contract</th>
+                            <th className="py-2 pr-3">W–L</th>
+                            <th className="py-2 pr-3">Staked</th>
+                            <th className="py-2 text-right">P/L</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {basketHistory.map((row) => (
+                            <tr
+                              key={row.id}
+                              className="border-b last:border-b-0"
+                              style={{ borderColor: "var(--ti-border-subtle)" }}
+                            >
+                              <td className="py-2 pr-3 text-[var(--ti-text-muted)]">{row.index}</td>
+                              <td className="py-2 pr-3 text-[var(--ti-text-secondary)]">{row.time}</td>
+                              <td className="py-2 pr-3 font-sans font-bold text-[var(--ti-text-primary)]">
+                                {row.contractLabel}
+                              </td>
+                              <td className="py-2 pr-3">
+                                {row.wins}–{row.total - row.wins}
+                              </td>
+                              <td className="py-2 pr-3">${row.staked.toFixed(2)}</td>
+                              <td
+                                className="py-2 text-right font-extrabold"
+                                style={{
+                                  color:
+                                    row.netProfit >= 0 ? "var(--ti-profit)" : "var(--ti-danger)",
+                                }}
+                              >
+                                {row.netProfit >= 0 ? "+" : ""}${row.netProfit.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Right 4 Cols: Clean Basket Controller (No Stop Loss / No Multiplier clutter) */}
+              <aside className="space-y-4 xl:col-span-4">
+                <div
+                  className="space-y-4 rounded-2xl border p-5"
+                  style={{
+                    backgroundColor: "var(--ti-bg-surface)",
+                    borderColor: "var(--ti-border-subtle)",
+                    boxShadow: "var(--ti-shadow-card)",
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--ti-text-primary)]">
+                      Basket Control
+                    </h2>
+                    <span
+                      className="rounded-md px-2 py-0.5 font-mono-num text-[11px] font-bold"
+                      style={{
+                        backgroundColor: "var(--ti-accent-glow)",
+                        color: "var(--ti-accent-primary)",
+                      }}
+                    >
+                      {activeRoundMarkets.length} Ready
+                    </span>
+                  </div>
+
+                  {/* 1. Trade Type + Direction */}
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                      <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Trade Type
+                      </label>
+                      <div
+                        className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setTradeFamily("rise_fall")}
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "rise_fall"
+                            ? "bg-[#FF5416] text-white shadow-sm"
+                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                            }`}
                         >
-                          &#10003; {lastBasket.wins}
-                        </span>
-                        <span
-                          className="rounded-md px-2 py-0.5"
-                          style={{
-                            backgroundColor: "var(--ti-danger-soft)",
-                            color: "var(--ti-danger)",
-                          }}
+                          <TrendingUp className="h-3 w-3" />
+                          <span>Rise/Fall</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTradeFamily("digits")}
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "digits"
+                            ? "bg-[#FF5416] text-white shadow-sm"
+                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                            }`}
                         >
-                          &#10005; {lastBasket.total - lastBasket.wins}
-                        </span>
+                          <Hash className="h-3 w-3" />
+                          <span>Digits</span>
+                        </button>
                       </div>
                     </div>
-                    <p className="font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
-                      {lastBasket.contractLabel} &middot; {lastBasket.total} market
-                      {lastBasket.total === 1 ? "" : "s"} &middot; staked $
-                      {lastBasket.staked.toFixed(2)} USD
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-xs text-[var(--ti-text-muted)]">
-                    No executed baskets yet in this session.
-                  </p>
-                )}
-              </div>
-            </aside>
-          </div>
 
-          <TradeJournalPanel botSlug="matrix-grid" botTitle="Matrix Grid" />
-        </div>
+                    <div>
+                      <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Direction
+                      </label>
+                      {tradeFamily === "rise_fall" ? (
+                        <div
+                          className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setRiseFallDir("CALL")}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "CALL"
+                              ? "bg-[#22C55E] text-white shadow-sm"
+                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                              }`}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                            <span>Rise</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRiseFallDir("PUT")}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "PUT"
+                              ? "bg-[#EF4444] text-white shadow-sm"
+                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                              }`}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                            <span>Fall</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDigitDir("DIGITOVER")}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITOVER"
+                              ? "bg-[#FF5416] text-white shadow-sm"
+                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                              }`}
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                            <span>Over</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDigitDir("DIGITUNDER")}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITUNDER"
+                              ? "bg-[#FF5416] text-white shadow-sm"
+                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                              }`}
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                            <span>Under</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 2. Digit Risk Mode (Only shown when Digits is active: Safe / High / Max) */}
+                  {tradeFamily === "digits" && (
+                    <div>
+                      <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Mode
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {DIGIT_TIERS.map((tier) => {
+                          const active = digitMode === tier.id;
+                          const barrierVal =
+                            digitDir === "DIGITOVER" ? tier.overBarrier : tier.underBarrier;
+                          const dirWord = digitDir === "DIGITOVER" ? "Over" : "Under";
+                          return (
+                            <button
+                              key={tier.id}
+                              type="button"
+                              onClick={() => setDigitMode(tier.id)}
+                              className="rounded-xl border px-2 py-2 text-center transition cursor-pointer"
+                              style={{
+                                borderColor: active
+                                  ? "var(--ti-accent-primary)"
+                                  : "var(--ti-border-subtle)",
+                                backgroundColor: active
+                                  ? "#FF5416"
+                                  : "var(--ti-bg-elevated)",
+                                color: active ? "#ffffff" : "var(--ti-text-primary)",
+                              }}
+                            >
+                              <div className="flex items-center justify-center gap-1 text-xs font-extrabold">
+                                {tier.id === "safe" ? (
+                                  <Shield className="h-3 w-3" />
+                                ) : tier.id === "high" ? (
+                                  <Zap className="h-3 w-3" />
+                                ) : (
+                                  <Flame className="h-3 w-3" />
+                                )}
+                                <span>{tier.label}</span>
+                              </div>
+                              <div
+                                className="mt-0.5 font-mono-num text-[10px]"
+                                style={{
+                                  opacity: active ? 0.92 : 0.72,
+                                }}
+                              >
+                                {dirWord} {barrierVal} &middot; {tier.winPct}%
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3. Stake per Trade Stepper (Only Stake input — zero Stop Loss inputs) */}
+                  <div>
+                    <label className="mb-1.5 block text-[10.5px] font-bold uppercase text-[var(--ti-text-muted)]">
+                      Stake Per Trade
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => stepStake(-0.5)}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                        aria-label="Decrease stake"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <div className="relative flex-1">
+                        <input
+                          type="number"
+                          min="0.35"
+                          step="0.1"
+                          value={stakePerTrade}
+                          onChange={(e) => setStakePerTrade(e.target.value)}
+                          className="font-mono-num h-10 w-full rounded-xl border px-3 pr-11 text-center text-sm font-extrabold outline-none"
+                          style={{
+                            borderColor: "var(--ti-border-strong)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                            color: "var(--ti-text-primary)",
+                          }}
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--ti-text-muted)]">
+                          USD
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => stepStake(0.5)}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                        aria-label="Increase stake"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[11.5px] leading-snug text-[var(--ti-text-secondary)]">
+                      {activeContract.ruleText}
+                    </p>
+                  </div>
+
+                  {/* 4. Basket Cost | Each Win Pays */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div
+                      className="rounded-xl border px-3 py-2.5 text-center"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Basket Cost
+                      </div>
+                      <div className="mt-1 font-mono-num text-sm font-extrabold text-[var(--ti-text-primary)]">
+                        {isCycleDone ? (
+                          "—"
+                        ) : (
+                          <>
+                            ${basketCost.toFixed(2)}{" "}
+                            <span className="text-[10.5px] font-medium text-[var(--ti-text-muted)]">
+                              {activeRoundMarkets.length} trades
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-xl border px-3 py-2.5 text-center"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Each Win Pays
+                      </div>
+                      <div className="mt-1 font-mono-num text-sm font-extrabold text-[var(--ti-profit)]">
+                        {isCycleDone ? (
+                          "—"
+                        ) : (
+                          <>
+                            +${eachWinPays.toFixed(2)}{" "}
+                            <span className="text-[10.5px] font-medium opacity-85">
+                              {activeContract.payoutPctLabel}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 5. Automatic Cycle Recovery Toggle (Zero manual multiplier clutter) */}
+                  <div
+                    className="rounded-xl border px-3.5 py-3 space-y-2"
+                    style={{
+                      borderColor: cycleRecovery
+                        ? "var(--ti-accent-primary)"
+                        : "var(--ti-border-subtle)",
+                      backgroundColor: cycleRecovery
+                        ? "var(--ti-accent-glow)"
+                        : "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
+                          <RefreshCw className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
+                          <span>Recovery</span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] leading-snug text-[var(--ti-text-secondary)]">
+                          A lost market trades again at a stake that wins its loss back, until each one wins.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={cycleRecovery}
+                        onClick={() => {
+                          const next = !cycleRecovery;
+                          setCycleRecovery(next);
+                          if (!next) resetCycle();
+                        }}
+                        className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
+                          }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${cycleRecovery ? "translate-x-4.5" : "translate-x-1"
+                            }`}
+                        />
+                      </button>
+                    </div>
+
+                    {cycleRecovery && (
+                      <div
+                        className="flex items-center justify-between border-t pt-2 font-mono-num text-[11px]"
+                        style={{ borderColor: "var(--ti-border-subtle)" }}
+                      >
+                        <span
+                          className="font-bold"
+                          style={{
+                            color: isCycleDone
+                              ? "var(--ti-profit)"
+                              : cyclePnl < 0
+                                ? "var(--ti-danger)"
+                                : "var(--ti-text-secondary)",
+                          }}
+                        >
+                          {isCycleDone ? (
+                            <>
+                              &#10003; All {selectedMarkets.length} markets won &middot;{" "}
+                              {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
+                            </>
+                          ) : (
+                            <>
+                              {cycleWonCount}/{selectedMarkets.length} markets won this cycle &middot;{" "}
+                              {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
+                            </>
+                          )}
+                        </span>
+                        {cycleBaskets > 0 && !isCycleDone && (
+                          <button
+                            type="button"
+                            onClick={resetCycle}
+                            className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 6. Auto-Fire Switch */}
+                  <div
+                    className="rounded-xl border px-3.5 py-2.5"
+                    style={{
+                      borderColor: autoFire
+                        ? "var(--ti-accent-primary)"
+                        : "var(--ti-border-subtle)",
+                      backgroundColor: autoFire
+                        ? "var(--ti-accent-glow)"
+                        : "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
+                          <Zap className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
+                          <span>Auto-Fire</span>
+                        </div>
+                        <p className="mt-0.5 text-[10.5px] text-[var(--ti-text-secondary)]">
+                          {autoFire
+                            ? `Firing automatically every ${autoFireSec}s`
+                            : "Off — press Fire manually below."}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoFire}
+                        onClick={() => setAutoFire((v) => !v)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${autoFire ? "bg-[#FF5416]" : "bg-black/30"
+                          }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${autoFire ? "translate-x-4.5" : "translate-x-1"
+                            }`}
+                        />
+                      </button>
+                    </div>
+
+                    {autoFire && (
+                      <div
+                        className="mt-2 flex items-center gap-1.5 border-t pt-2"
+                        style={{ borderColor: "var(--ti-border-subtle)" }}
+                      >
+                        <span className="text-[10px] font-semibold text-[var(--ti-text-muted)]">
+                          Interval:
+                        </span>
+                        {([3, 5, 8] as const).map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => setAutoFireSec(sec)}
+                            className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold cursor-pointer"
+                            style={{
+                              borderColor:
+                                autoFireSec === sec
+                                  ? "var(--ti-accent-primary)"
+                                  : "var(--ti-border-subtle)",
+                              backgroundColor:
+                                autoFireSec === sec ? "#FF5416" : "var(--ti-bg-surface)",
+                              color: autoFireSec === sec ? "#ffffff" : "var(--ti-text-secondary)",
+                            }}
+                          >
+                            {sec}s
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Real Account Guardrail */}
+                  {isReal && (
+                    <label
+                      className="flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-[11px]"
+                      style={{
+                        borderColor: "var(--ti-accent-primary)",
+                        backgroundColor: "var(--ti-accent-glow)",
+                        color: "var(--ti-accent-primary)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={confirmReal}
+                        onChange={(e) => setConfirmReal(e.target.checked)}
+                        className="mt-0.5 accent-[#FF5416]"
+                      />
+                      <span>
+                        Confirm real-money batch execution on{" "}
+                        <strong>{user?.active_account?.login_id}</strong>
+                      </span>
+                    </label>
+                  )}
+
+                  {errorMsg && (
+                    <div
+                      className="rounded-xl border p-2.5 text-xs font-semibold"
+                      style={{
+                        borderColor: "var(--ti-danger)",
+                        backgroundColor: "var(--ti-danger-soft)",
+                        color: "var(--ti-danger)",
+                      }}
+                    >
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  {/* 7. Primary Fire / Start New Cycle CTA */}
+                  <button
+                    type="button"
+                    disabled={busy || selectedMarkets.length === 0}
+                    onClick={() => void handleFireBasket(openConnectModal)}
+                    className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold text-white transition hover:brightness-110 disabled:opacity-50 cursor-pointer ${isCycleDone
+                      ? "bg-[#22C55E] shadow-[0_10px_28px_-6px_rgba(34,197,94,0.5)]"
+                      : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] shadow-[0_10px_28px_-6px_rgba(255,84,22,0.55)]"
+                      }`}
+                  >
+                    {busy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : isCycleDone ? (
+                      <RefreshCw className="h-4 w-4" />
+                    ) : (
+                      <Zap className="h-4 w-4" />
+                    )}
+                    <span>
+                      {isCycleDone
+                        ? "All markets won · Start new cycle"
+                        : `Fire ${activeRoundMarkets.length} × ${activeContract.shortLabel} · ${basketCost.toFixed(2)} USD`}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Last Basket Card */}
+                <div
+                  className="rounded-2xl border p-4 space-y-2.5"
+                  style={{
+                    backgroundColor: "var(--ti-bg-surface)",
+                    borderColor: "var(--ti-border-subtle)",
+                    boxShadow: "var(--ti-shadow-card)",
+                  }}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase text-[var(--ti-text-muted)]">
+                    <span>Last Basket</span>
+                    {lastBasket && (
+                      <span className="font-mono-num">
+                        #{lastBasket.index} &bull; {lastBasket.time}
+                      </span>
+                    )}
+                  </div>
+
+                  {lastBasket ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="font-mono-num text-2xl font-black"
+                          style={{
+                            color:
+                              lastBasket.netProfit >= 0
+                                ? "var(--ti-profit)"
+                                : "var(--ti-danger)",
+                          }}
+                        >
+                          {lastBasket.netProfit >= 0 ? "+" : ""}$
+                          {lastBasket.netProfit.toFixed(2)} USD
+                        </span>
+                        <div className="flex items-center gap-1.5 font-mono-num text-xs font-extrabold">
+                          <span
+                            className="rounded-md px-2 py-0.5"
+                            style={{
+                              backgroundColor: "var(--ti-profit-soft)",
+                              color: "var(--ti-profit)",
+                            }}
+                          >
+                            &#10003; {lastBasket.wins}
+                          </span>
+                          <span
+                            className="rounded-md px-2 py-0.5"
+                            style={{
+                              backgroundColor: "var(--ti-danger-soft)",
+                              color: "var(--ti-danger)",
+                            }}
+                          >
+                            &#10005; {lastBasket.total - lastBasket.wins}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
+                        {lastBasket.contractLabel} &middot; {lastBasket.total} market
+                        {lastBasket.total === 1 ? "" : "s"} &middot; staked $
+                        {lastBasket.staked.toFixed(2)} USD
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-[var(--ti-text-muted)]">
+                      No executed baskets yet in this session.
+                    </p>
+                  )}
+                </div>
+              </aside>
+            </div>
+
+            <TradeJournalPanel botSlug="matrix-grid" botTitle="Matrix Grid" />
+          </div>
       )}
-    </WorkspaceShell>
-  );
+        </WorkspaceShell>
+      );
 }
