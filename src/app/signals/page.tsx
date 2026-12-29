@@ -57,6 +57,7 @@ export default function SignalsHubPage() {
         duration_unit: "t",
         barrier: sig.barrier ?? undefined,
         confirm_real: isReal ? confirmReal : false,
+        bot_slug: "signals",
       });
       addConsoleEntry({
         level: trade.status === "won" ? "success" : "warn",
@@ -192,7 +193,7 @@ export default function SignalsHubPage() {
             ))}
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="signals" botTitle="AI Signals" />
         </div>
       )}
     </WorkspaceShell>

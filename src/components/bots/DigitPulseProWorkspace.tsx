@@ -166,7 +166,7 @@ export function DigitPulseProWorkspace() {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="digit-pulse-pro" botTitle="Digit Pulse Pro" />
         </div>
       )}
     </WorkspaceShell>

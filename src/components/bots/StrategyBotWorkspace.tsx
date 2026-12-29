@@ -178,7 +178,7 @@ export function StrategyBotWorkspace({ mode }: { mode: BotMode }) {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug={mode} botTitle={info.title} />
         </div>
       )}
     </WorkspaceShell>

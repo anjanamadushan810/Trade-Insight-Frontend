@@ -133,7 +133,7 @@ export function CloudPilotWorkspace() {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="cloud-pilot" botTitle="Cloud Pilot" />
         </div>
       )}
     </WorkspaceShell>

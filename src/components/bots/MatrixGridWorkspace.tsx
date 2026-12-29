@@ -297,13 +297,18 @@ export function MatrixGridWorkspace() {
           duration_unit: "t" as const,
           barrier: activeContract.barrier,
           confirm_real: isReal ? confirmReal : false,
+          bot_slug: "matrix-grid",
         };
       });
 
       const roundStaked =
         Math.round(legsPayload.reduce((acc, l) => acc + l.stake, 0) * 100) / 100;
 
-      const res = await executeBatchTrades(legsPayload, isReal ? confirmReal : false);
+      const res = await executeBatchTrades(
+        legsPayload,
+        isReal ? confirmReal : false,
+        "matrix-grid"
+      );
 
       const nextTracks: Record<string, MarketCycleTrack> = { ...marketTracks };
       const targetWinProfit = stakeVal * activeContract.payoutFactor;
@@ -487,9 +492,9 @@ export function MatrixGridWorkspace() {
                 <span className="font-mono-num font-extrabold text-[var(--ti-text-primary)]">
                   {activeBalance !== null
                     ? `$${activeBalance.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}`
                     : "Preview"}
                 </span>
               </div>
@@ -653,8 +658,8 @@ export function MatrixGridWorkspace() {
                                   color:
                                     snap && activeContract.barrier !== undefined
                                       ? (digitDir === "DIGITOVER"
-                                          ? snap.digit > Number(activeContract.barrier)
-                                          : snap.digit < Number(activeContract.barrier))
+                                        ? snap.digit > Number(activeContract.barrier)
+                                        : snap.digit < Number(activeContract.barrier))
                                         ? "var(--ti-profit)"
                                         : "var(--ti-danger)"
                                       : "var(--ti-accent-primary)",
@@ -904,11 +909,10 @@ export function MatrixGridWorkspace() {
                       <button
                         type="button"
                         onClick={() => setTradeFamily("rise_fall")}
-                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                          tradeFamily === "rise_fall"
+                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "rise_fall"
                             ? "bg-[#FF5416] text-white shadow-sm"
                             : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                        }`}
+                          }`}
                       >
                         <TrendingUp className="h-3 w-3" />
                         <span>Rise/Fall</span>
@@ -916,11 +920,10 @@ export function MatrixGridWorkspace() {
                       <button
                         type="button"
                         onClick={() => setTradeFamily("digits")}
-                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                          tradeFamily === "digits"
+                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "digits"
                             ? "bg-[#FF5416] text-white shadow-sm"
                             : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                        }`}
+                          }`}
                       >
                         <Hash className="h-3 w-3" />
                         <span>Digits</span>
@@ -943,11 +946,10 @@ export function MatrixGridWorkspace() {
                         <button
                           type="button"
                           onClick={() => setRiseFallDir("CALL")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                            riseFallDir === "CALL"
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "CALL"
                               ? "bg-[#22C55E] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                            }`}
                         >
                           <ArrowUp className="h-3 w-3" />
                           <span>Rise</span>
@@ -955,11 +957,10 @@ export function MatrixGridWorkspace() {
                         <button
                           type="button"
                           onClick={() => setRiseFallDir("PUT")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                            riseFallDir === "PUT"
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "PUT"
                               ? "bg-[#EF4444] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                            }`}
                         >
                           <ArrowDown className="h-3 w-3" />
                           <span>Fall</span>
@@ -976,11 +977,10 @@ export function MatrixGridWorkspace() {
                         <button
                           type="button"
                           onClick={() => setDigitDir("DIGITOVER")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                            digitDir === "DIGITOVER"
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITOVER"
                               ? "bg-[#FF5416] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                            }`}
                         >
                           <ArrowUp className="h-3 w-3" />
                           <span>Over</span>
@@ -988,11 +988,10 @@ export function MatrixGridWorkspace() {
                         <button
                           type="button"
                           onClick={() => setDigitDir("DIGITUNDER")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
-                            digitDir === "DIGITUNDER"
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITUNDER"
                               ? "bg-[#FF5416] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                            }`}
                         >
                           <ArrowDown className="h-3 w-3" />
                           <span>Under</span>
@@ -1191,14 +1190,12 @@ export function MatrixGridWorkspace() {
                         setCycleRecovery(next);
                         if (!next) resetCycle();
                       }}
-                      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                        cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
-                      }`}
+                      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
-                          cycleRecovery ? "translate-x-4.5" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${cycleRecovery ? "translate-x-4.5" : "translate-x-1"
+                          }`}
                       />
                     </button>
                   </div>
@@ -1272,14 +1269,12 @@ export function MatrixGridWorkspace() {
                       role="switch"
                       aria-checked={autoFire}
                       onClick={() => setAutoFire((v) => !v)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
-                        autoFire ? "bg-[#FF5416]" : "bg-black/30"
-                      }`}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${autoFire ? "bg-[#FF5416]" : "bg-black/30"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
-                          autoFire ? "translate-x-4.5" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${autoFire ? "translate-x-4.5" : "translate-x-1"
+                          }`}
                       />
                     </button>
                   </div>
@@ -1356,11 +1351,10 @@ export function MatrixGridWorkspace() {
                   type="button"
                   disabled={busy || selectedMarkets.length === 0}
                   onClick={() => void handleFireBasket(openConnectModal)}
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold text-white transition hover:brightness-110 disabled:opacity-50 cursor-pointer ${
-                    isCycleDone
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-extrabold text-white transition hover:brightness-110 disabled:opacity-50 cursor-pointer ${isCycleDone
                       ? "bg-[#22C55E] shadow-[0_10px_28px_-6px_rgba(34,197,94,0.5)]"
                       : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] shadow-[0_10px_28px_-6px_rgba(255,84,22,0.55)]"
-                  }`}
+                    }`}
                 >
                   {busy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1446,7 +1440,7 @@ export function MatrixGridWorkspace() {
             </aside>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="matrix-grid" botTitle="Matrix Grid" />
         </div>
       )}
     </WorkspaceShell>

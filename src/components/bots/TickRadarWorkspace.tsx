@@ -85,6 +85,7 @@ export function TickRadarWorkspace() {
         duration: dur,
         duration_unit: durationUnit,
         confirm_real: isReal ? confirmReal : false,
+        bot_slug: "tick-radar",
       });
       const won = trade.status === "won";
       addConsoleEntry({
@@ -408,7 +409,7 @@ export function TickRadarWorkspace() {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="tick-radar" botTitle="Tick Radar" />
         </div>
       )}
     </WorkspaceShell>

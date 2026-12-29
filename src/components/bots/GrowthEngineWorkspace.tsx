@@ -60,6 +60,7 @@ export function GrowthEngineWorkspace() {
         stake: s,
         growth_rate: growthRate,
         confirm_real: isReal ? confirmReal : false,
+        bot_slug: "growth-engine",
       });
       addConsoleEntry({
         level: trade.status === "won" ? "success" : "warn",
@@ -348,7 +349,7 @@ export function GrowthEngineWorkspace() {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="growth-engine" botTitle="Growth Engine" />
         </div>
       )}
     </WorkspaceShell>

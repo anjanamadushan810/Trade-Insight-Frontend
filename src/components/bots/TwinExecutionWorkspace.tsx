@@ -77,8 +77,10 @@ export function TwinExecutionWorkspace() {
           duration_unit: "t",
           barrier: BARRIER_TYPES.has(leg.contract_type) ? leg.barrier : undefined,
           confirm_real: isReal ? confirmReal : false,
+          bot_slug: "twin-execution",
         })),
-        isReal ? confirmReal : false
+        isReal ? confirmReal : false,
+        "twin-execution"
       );
       addConsoleEntry({
         level: res.total_profit >= 0 ? "success" : "warn",
@@ -260,7 +262,7 @@ export function TwinExecutionWorkspace() {
             </button>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="twin-execution" botTitle="Twin Execution" />
         </div>
       )}
     </WorkspaceShell>

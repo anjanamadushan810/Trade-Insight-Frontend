@@ -115,8 +115,10 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
           duration_unit: "t",
           barrier: activeBarrier,
           confirm_real: isReal ? confirmReal : false,
+          bot_slug: mode,
         })),
-        isReal ? confirmReal : false
+        isReal ? confirmReal : false,
+        mode
       );
       addConsoleEntry({
         level: res.total_profit >= 0 ? "success" : "warn",
@@ -429,7 +431,7 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug={mode} botTitle={meta.title} />
         </div>
       )}
     </WorkspaceShell>

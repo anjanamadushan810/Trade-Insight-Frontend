@@ -112,6 +112,7 @@ export function DigitPulseWorkspace() {
           ? String(barrier)
           : undefined,
         confirm_real: isReal ? confirmReal : false,
+        bot_slug: "digit-pulse",
       });
       const won = trade.status === "won";
       addConsoleEntry({
@@ -540,7 +541,7 @@ export function DigitPulseWorkspace() {
             </div>
           </div>
 
-          <TradeJournalPanel />
+          <TradeJournalPanel botSlug="digit-pulse" botTitle="Digit Pulse" />
         </div>
       )}
     </WorkspaceShell>

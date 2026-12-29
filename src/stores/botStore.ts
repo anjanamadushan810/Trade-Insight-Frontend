@@ -16,6 +16,8 @@ export type BotPhaseStatus =
 export interface TradeLogItem {
   id: number;
   session_id?: number | null;
+  bot_slug?: string | null;
+  bot_name?: string | null;
   deriv_contract_id?: string | null;
   market: string;
   contract_type: string;
@@ -24,6 +26,35 @@ export interface TradeLogItem {
   profit: number;
   status: "open" | "won" | "lost" | string;
   executed_at: string;
+}
+
+export const BOT_DISPLAY_NAMES: Record<string, string> = {
+  "ai-auto-trader": "AI Auto Trader",
+  "digit-pulse": "Digit Pulse",
+  "digit-pulse-pro": "Digit Pulse Pro",
+  "matrix-grid": "Matrix Grid",
+  "cloud-pilot": "Cloud Pilot",
+  "tick-radar": "Tick Radar",
+  "growth-engine": "Growth Engine",
+  "twin-execution": "Twin Execution",
+  "multi-strike": "Multi-Market Strike",
+  "digit-pad": "Quick Digit Pad",
+  "strategy-vault": "Strategy Vault",
+  "precision-strike": "Precision Strike",
+  "precision-classic": "Precision Classic",
+  signals: "AI Signals",
+};
+
+export function getBotDisplayName(slug?: string | null): string {
+  if (!slug) return "Terminal";
+  return (
+    BOT_DISPLAY_NAMES[slug] ??
+    slug
+      .split("-")
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ")
+  );
 }
 
 export interface BotLiveStatus {
@@ -111,12 +142,21 @@ export const useBotStore = create<BotStoreState>((set) => ({
   },
   applyBotEvent: (ev) =>
     set((state) => {
-      const lastTrade = ev.last_trade as TradeLogItem | null | undefined;
+      const slug = String(ev.bot_slug ?? state.live.botSlug ?? "ai-auto-trader");
+      const rawTrade = ev.last_trade as TradeLogItem | null | undefined;
+      const resolvedSlug = rawTrade?.bot_slug ?? slug;
+      const lastTrade: TradeLogItem | null = rawTrade
+        ? {
+            ...rawTrade,
+            bot_slug: resolvedSlug,
+            bot_name: rawTrade.bot_name ?? getBotDisplayName(resolvedSlug),
+          }
+        : null;
+
       const nextTrades = lastTrade
-        ? [lastTrade, ...state.trades.filter((t) => t.id !== lastTrade.id)].slice(0, 50)
+        ? [lastTrade, ...state.trades.filter((t) => t.id !== lastTrade.id)].slice(0, 80)
         : state.trades;
 
-      const slug = String(ev.bot_slug ?? state.live.botSlug ?? "ai-auto-trader");
       const prevBot = state.sessionsByBot[slug] ?? createIdleBotLive(slug);
 
       const updatedBot: BotLiveStatus = {
@@ -186,15 +226,40 @@ export const useBotStore = create<BotStoreState>((set) => ({
       };
     }),
   setJournal: (data) =>
-    set({
-      trades: data.trades,
-      journalSummary: {
-        total_trades: data.total_trades,
-        wins: data.wins,
-        losses: data.losses,
-        win_rate: data.win_rate,
-        net_pnl: data.net_pnl,
-      },
+    set((state) => {
+      const existingById = new Map<number, TradeLogItem>(
+        state.trades.map((item) => [item.id, item])
+      );
+      const sessionSlugById = new Map<number, string>();
+      Object.values(state.sessionsByBot).forEach((s) => {
+        if (s.sessionId != null) sessionSlugById.set(s.sessionId, s.botSlug);
+      });
+
+      const enrichedTrades = data.trades.map((t) => {
+        const prev = existingById.get(t.id);
+        const inferredSlug =
+          t.bot_slug ??
+          prev?.bot_slug ??
+          (t.session_id != null ? sessionSlugById.get(t.session_id) : undefined) ??
+          null;
+        return {
+          ...t,
+          bot_slug: inferredSlug,
+          bot_name:
+            t.bot_name ?? prev?.bot_name ?? (inferredSlug ? getBotDisplayName(inferredSlug) : null),
+        };
+      });
+
+      return {
+        trades: enrichedTrades,
+        journalSummary: {
+          total_trades: data.total_trades,
+          wins: data.wins,
+          losses: data.losses,
+          win_rate: data.win_rate,
+          net_pnl: data.net_pnl,
+        },
+      };
     }),
   resetBot: (botSlug) =>
     set((state) => {

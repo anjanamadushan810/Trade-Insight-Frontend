@@ -1,15 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Download, History, RefreshCw } from "lucide-react";
 import { downloadTradeJournalCsv, fetchTradeJournal } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
-import { useBotStore } from "@/stores/botStore";
+import { getBotDisplayName, useBotStore } from "@/stores/botStore";
 
-export function TradeJournalPanel() {
+interface TradeJournalPanelProps {
+  botSlug?: string;
+  botTitle?: string;
+}
+
+export function TradeJournalPanel({ botSlug, botTitle }: TradeJournalPanelProps) {
   const user = useAuthStore((s) => s.user);
   const { trades, journalSummary } = useBotStore();
   const [loading, setLoading] = useState(false);
+  const [scope, setScope] = useState<"bot" | "all">("bot");
+
+  const botLabel = botTitle || getBotDisplayName(botSlug);
+  const showAll = !botSlug || scope === "all";
+
+  const displayedTrades = useMemo(() => {
+    if (showAll) return trades;
+    return trades.filter((t) => t.bot_slug === botSlug);
+  }, [showAll, trades, botSlug]);
+
+  const botOnlyCount = useMemo(
+    () => (botSlug ? trades.filter((t) => t.bot_slug === botSlug).length : trades.length),
+    [trades, botSlug]
+  );
+
+  const summary = useMemo(() => {
+    if (showAll) {
+      return journalSummary;
+    }
+    const total_trades = displayedTrades.length;
+    const wins = displayedTrades.filter((t) => t.status === "won").length;
+    const losses = displayedTrades.filter((t) => t.status === "lost").length;
+    const win_rate = total_trades > 0 ? Math.round((wins / total_trades) * 1000) / 10 : 0;
+    const net_pnl =
+      Math.round(displayedTrades.reduce((acc, t) => acc + t.profit, 0) * 100) / 100;
+    return { total_trades, wins, losses, win_rate, net_pnl };
+  }, [showAll, journalSummary, displayedTrades]);
 
   if (!user) return null;
 
@@ -20,6 +52,14 @@ export function TradeJournalPanel() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleExport() {
+    if (!showAll && botSlug) {
+      void downloadTradeJournalCsv(displayedTrades, botSlug);
+      return;
+    }
+    void downloadTradeJournalCsv();
   }
 
   return (
@@ -44,27 +84,92 @@ export function TradeJournalPanel() {
             <History className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-extrabold tracking-tight">Trade Journal &amp; Executions</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-extrabold tracking-tight">
+                Trade Journal &amp; Executions
+              </h2>
+              {botSlug && (
+                <span
+                  className="rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                  style={{
+                    borderColor: "var(--ti-border-subtle)",
+                    backgroundColor: "var(--ti-bg-elevated)",
+                    color: showAll ? "var(--ti-text-secondary)" : "var(--ti-accent-primary)",
+                  }}
+                >
+                  {showAll ? "All Bots" : botLabel}
+                </span>
+              )}
+            </div>
             <p className="text-[11px] text-[var(--ti-text-secondary)]">
-              {journalSummary.total_trades} trades &bull; {journalSummary.wins}W /{" "}
-              {journalSummary.losses}L &bull; Win Rate{" "}
+              {summary.total_trades} trades &bull; {summary.wins}W / {summary.losses}L &bull; Win
+              Rate{" "}
               <span className="font-mono-num font-bold text-[var(--ti-profit)]">
-                {journalSummary.win_rate.toFixed(1)}%
+                {summary.win_rate.toFixed(1)}%
               </span>{" "}
               &bull; Net{" "}
               <span
                 className={`font-mono-num font-bold ${
-                  journalSummary.net_pnl >= 0 ? "text-[var(--ti-profit)]" : "text-[var(--ti-danger)]"
+                  summary.net_pnl >= 0 ? "text-[var(--ti-profit)]" : "text-[var(--ti-danger)]"
                 }`}
               >
-                {journalSummary.net_pnl >= 0 ? "+" : ""}
-                {journalSummary.net_pnl.toFixed(2)} USD
+                {summary.net_pnl >= 0 ? "+" : ""}
+                {summary.net_pnl.toFixed(2)} USD
               </span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {botSlug && (
+            <div
+              className="inline-flex rounded-xl border p-0.5 text-[11px] font-semibold"
+              style={{
+                borderColor: "var(--ti-border-subtle)",
+                backgroundColor: "var(--ti-bg-elevated)",
+              }}
+              role="tablist"
+              aria-label="Journal scope filter"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showAll}
+                onClick={() => setScope("bot")}
+                className="rounded-lg px-2.5 py-1 transition"
+                style={
+                  !showAll
+                    ? {
+                        backgroundColor: "var(--ti-bg-surface)",
+                        color: "var(--ti-accent-primary)",
+                        boxShadow: "var(--ti-shadow-card)",
+                      }
+                    : { color: "var(--ti-text-secondary)" }
+                }
+              >
+                {botLabel} Only ({botOnlyCount})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showAll}
+                onClick={() => setScope("all")}
+                className="rounded-lg px-2.5 py-1 transition"
+                style={
+                  showAll
+                    ? {
+                        backgroundColor: "var(--ti-bg-surface)",
+                        color: "var(--ti-text-primary)",
+                        boxShadow: "var(--ti-shadow-card)",
+                      }
+                    : { color: "var(--ti-text-secondary)" }
+                }
+              >
+                All Bots ({trades.length})
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => void handleRefresh()}
@@ -80,7 +185,7 @@ export function TradeJournalPanel() {
 
           <button
             type="button"
-            onClick={() => void downloadTradeJournalCsv()}
+            onClick={handleExport}
             className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--ti-accent-primary)]"
             style={{
               borderColor: "var(--ti-border-strong)",
@@ -94,9 +199,14 @@ export function TradeJournalPanel() {
         </div>
       </div>
 
-      {trades.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed p-4 text-center text-xs text-[var(--ti-text-muted)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
-          No executed trades yet. Start the AI Auto Trader above to record trades in your journal.
+      {displayedTrades.length === 0 ? (
+        <p
+          className="mt-4 rounded-xl border border-dashed p-4 text-center text-xs text-[var(--ti-text-muted)]"
+          style={{ borderColor: "var(--ti-border-subtle)" }}
+        >
+          {botSlug && !showAll
+            ? `No executed trades from ${botLabel} yet. Run ${botLabel} above, or switch to All Bots to see trades from other active bots.`
+            : "No executed trades yet. Start a bot or place a trade above to record executions in your journal."}
         </p>
       ) : (
         <div className="mt-4 overflow-x-auto">
@@ -107,6 +217,7 @@ export function TradeJournalPanel() {
                 style={{ borderColor: "var(--ti-border-subtle)" }}
               >
                 <th className="pb-2 pr-3">Time</th>
+                {showAll && <th className="pb-2 pr-3">Bot</th>}
                 <th className="pb-2 pr-3">Contract</th>
                 <th className="pb-2 pr-3">Market</th>
                 <th className="pb-2 pr-3">Type</th>
@@ -117,8 +228,10 @@ export function TradeJournalPanel() {
               </tr>
             </thead>
             <tbody className="font-mono-num">
-              {trades.slice(0, 12).map((t) => {
+              {displayedTrades.slice(0, 12).map((t) => {
                 const won = t.status === "won";
+                const sourceLabel = t.bot_name || getBotDisplayName(t.bot_slug);
+                const isCurrentBot = Boolean(botSlug && t.bot_slug === botSlug);
                 return (
                   <tr
                     key={t.id}
@@ -133,6 +246,24 @@ export function TradeJournalPanel() {
                         second: "2-digit",
                       })}
                     </td>
+                    {showAll && (
+                      <td className="py-2 pr-3 font-sans">
+                        <span
+                          className="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold"
+                          style={{
+                            borderColor: isCurrentBot
+                              ? "var(--ti-border-strong)"
+                              : "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                            color: isCurrentBot
+                              ? "var(--ti-accent-primary)"
+                              : "var(--ti-text-secondary)",
+                          }}
+                        >
+                          {sourceLabel}
+                        </span>
+                      </td>
+                    )}
                     <td className="py-2 pr-3 text-[var(--ti-text-secondary)]">
                       {t.deriv_contract_id || `#${t.id}`}
                     </td>
