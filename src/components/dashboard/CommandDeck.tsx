@@ -47,6 +47,7 @@ export function CommandDeck({
   } = useTickStore();
 
   const [logFilter, setLogFilter] = useState<"all" | "trades" | "system">("all");
+  const [radarWindow, setRadarWindow] = useState<10 | 50 | 100 | 500 | 1000>(100);
   const [stopping, setStopping] = useState(false);
 
   const isRunning =
@@ -61,19 +62,24 @@ export function CommandDeck({
       ? ((live.winsCount / live.tradesCount) * 100).toFixed(1)
       : "--";
 
+  const sampledDigits = useMemo(
+    () => digitsHistory.slice(-radarWindow),
+    [digitsHistory, radarWindow]
+  );
+
   const digitStats = useMemo(() => {
     const counts = Array(10).fill(0);
-    for (const d of digitsHistory) {
+    for (const d of sampledDigits) {
       if (d >= 0 && d <= 9) counts[d] += 1;
     }
-    const total = digitsHistory.length || 1;
+    const total = sampledDigits.length || 1;
     const pcts = counts.map((c) => Math.round((c / total) * 100));
     const maxVal = Math.max(...counts);
     const minVal = Math.min(...counts);
-    const hotDigit = digitsHistory.length > 0 ? counts.indexOf(maxVal) : -1;
-    const coldDigit = digitsHistory.length > 0 ? counts.indexOf(minVal) : -1;
+    const hotDigit = sampledDigits.length > 0 ? counts.indexOf(maxVal) : -1;
+    const coldDigit = sampledDigits.length > 0 ? counts.indexOf(minVal) : -1;
     return { pcts, hotDigit, coldDigit };
-  }, [digitsHistory]);
+  }, [sampledDigits]);
 
   const sparklinePath = useMemo(() => {
     if (!ticksHistory || ticksHistory.length < 2) return "";
@@ -549,9 +555,41 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-inner-border)",
                 }}
               >
-                <div className="mb-1.5 flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
-                  <span>Digit Frequency Radar (0–9)</span>
-                  <span>{digitsHistory.length} Ticks</span>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <span>
+                    Digit Frequency Radar (0–9)
+                    <span className="ml-1.5 font-mono text-[9px] font-semibold text-[var(--ti-text-muted)]">
+                      ({sampledDigits.length})
+                    </span>
+                  </span>
+                  <div
+                    className="inline-flex items-center rounded-lg border p-0.5"
+                    style={{
+                      borderColor: "var(--ti-hero-inner-border)",
+                      backgroundColor: "var(--ti-bg-surface)",
+                    }}
+                    role="group"
+                    aria-label="Digit radar tick window"
+                  >
+                    {([10, 50, 100, 500, 1000] as const).map((win) => {
+                      const active = radarWindow === win;
+                      return (
+                        <button
+                          key={win}
+                          type="button"
+                          onClick={() => setRadarWindow(win)}
+                          aria-pressed={active}
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold transition cursor-pointer ${
+                            active
+                              ? "bg-[#FF5416] text-white shadow-sm"
+                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                          }`}
+                        >
+                          {win}T
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="grid grid-cols-10 gap-1">
                   {Array.from({ length: 10 }, (_, d) => {
