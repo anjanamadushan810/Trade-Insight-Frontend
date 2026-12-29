@@ -6,17 +6,22 @@ import { Activity, ArrowDownRight, ArrowLeft, ArrowUpRight, Bot, Loader2, Zap } 
 import { executeInstantTrade } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { BotAutoRunnerPanel, type DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 export function TickRadarWorkspace() {
   const { symbol, spot, pipSize, ticksHistory, wsStatus } = useTickStore();
   const user = useAuthStore((s) => s.user);
+  const activeBalance = useAuthStore((s) => s.activeBalance);
+  const live = useBotStore((s) => s.sessionsByBot["tick-radar"]) ?? IDLE_BOT_LIVE;
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
+  const [manualPnl, setManualPnl] = useState(0);
   const [execTab, setExecTab] = useState<"auto" | "instant">("auto");
   const [stake, setStake] = useState("1.0");
   const [durationUnit, setDurationUnit] = useState<DurationUnit>("t");
@@ -88,6 +93,7 @@ export function TickRadarWorkspace() {
         bot_slug: "tick-radar",
       });
       const won = trade.status === "won";
+      setManualPnl((prev) => Math.round((prev + trade.profit) * 100) / 100);
       addConsoleEntry({
         level: won ? "success" : "warn",
         category: "trades",
@@ -111,17 +117,17 @@ export function TickRadarWorkspace() {
     <WorkspaceShell>
       {({ openConnectModal }) => (
         <div className="space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-[#FF5416]/45"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border hover:border-[#FF5416]/45"
                 style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Activity className="h-5 w-5 text-[#FF5416]" />
                   <h1 className="text-xl font-extrabold tracking-tight">Tick Radar</h1>
                   <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
@@ -134,18 +140,28 @@ export function TickRadarWorkspace() {
               </div>
             </div>
 
-            <select
-              value={symbol}
-              onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
-              className="rounded-xl border px-3 py-2 text-xs font-bold outline-none"
-              style={{ borderColor: "var(--ti-border-strong)", backgroundColor: "var(--ti-bg-surface)" }}
-            >
-              {SUPPORTED_MARKETS.map((m) => (
-                <option key={m.symbol} value={m.symbol}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SessionPnlHud
+                botSlug="tick-radar"
+                botTitle="Tick Radar"
+                sessionPnl={Math.round((manualPnl + live.netPnl) * 100) / 100}
+                balance={activeBalance}
+                connected={Boolean(user)}
+                isAutoRunning={["running", "analyzing", "open_trade"].includes(live.status)}
+              />
+              <select
+                value={symbol}
+                onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
+                className="rounded-xl border px-3 py-2 text-xs font-bold outline-none"
+                style={{ borderColor: "var(--ti-border-strong)", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                {SUPPORTED_MARKETS.map((m) => (
+                  <option key={m.symbol} value={m.symbol}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">

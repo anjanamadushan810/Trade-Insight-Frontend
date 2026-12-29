@@ -6,10 +6,12 @@ import { ArrowLeft, Bot, Flame, Loader2, Radar, Zap } from "lucide-react";
 import { executeInstantTrade } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { BotAutoRunnerPanel, type DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 const WINDOWS = [25, 50, 100, 500, 1000] as const;
@@ -17,8 +19,11 @@ const WINDOWS = [25, 50, 100, 500, 1000] as const;
 export function DigitPulseWorkspace() {
   const { symbol, spot, pipSize, lastDigit, digitsHistory, wsStatus } = useTickStore();
   const user = useAuthStore((s) => s.user);
+  const activeBalance = useAuthStore((s) => s.activeBalance);
+  const live = useBotStore((s) => s.sessionsByBot["digit-pulse"]) ?? IDLE_BOT_LIVE;
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
+  const [manualPnl, setManualPnl] = useState(0);
   const [execTab, setExecTab] = useState<"auto" | "instant">("auto");
   const [windowSize, setWindowSize] = useState<number>(100);
   const [barrier, setBarrier] = useState<number>(4);
@@ -115,6 +120,7 @@ export function DigitPulseWorkspace() {
         bot_slug: "digit-pulse",
       });
       const won = trade.status === "won";
+      setManualPnl((prev) => Math.round((prev + trade.profit) * 100) / 100);
       addConsoleEntry({
         level: won ? "success" : "warn",
         category: "trades",
@@ -139,11 +145,11 @@ export function DigitPulseWorkspace() {
       {({ openConnectModal }) => (
         <div className="space-y-6">
           {/* Header */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-[#FF5416]/45"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border hover:border-[#FF5416]/45"
                 style={{
                   borderColor: "var(--ti-border-subtle)",
                   backgroundColor: "var(--ti-bg-surface)",
@@ -152,7 +158,7 @@ export function DigitPulseWorkspace() {
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Radar className="h-5 w-5 text-[#FF5416]" />
                   <h1 className="text-xl font-extrabold tracking-tight">Digit Pulse</h1>
                   <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
@@ -165,6 +171,17 @@ export function DigitPulseWorkspace() {
               </div>
             </div>
 
+            <SessionPnlHud
+              botSlug="digit-pulse"
+              botTitle="Digit Pulse"
+              sessionPnl={Math.round((manualPnl + live.netPnl) * 100) / 100}
+              balance={activeBalance}
+              connected={Boolean(user)}
+              isAutoRunning={["running", "analyzing", "open_trade"].includes(live.status)}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Market & Window Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <select

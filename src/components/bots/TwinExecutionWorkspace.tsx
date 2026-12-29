@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 interface LegConfig {
@@ -27,7 +28,10 @@ const BARRIER_TYPES = new Set<ContractKind>([
 
 export function TwinExecutionWorkspace() {
   const user = useAuthStore((s) => s.user);
+  const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
+
+  const [sessionPnl, setSessionPnl] = useState(0);
 
   const [legA, setLegA] = useState<LegConfig>({
     market: "1HZ100V",
@@ -82,6 +86,7 @@ export function TwinExecutionWorkspace() {
         isReal ? confirmReal : false,
         "twin-execution"
       );
+      setSessionPnl((prev) => Math.round((prev + res.total_profit) * 100) / 100);
       addConsoleEntry({
         level: res.total_profit >= 0 ? "success" : "warn",
         category: "trades",
@@ -199,26 +204,36 @@ export function TwinExecutionWorkspace() {
     <WorkspaceShell>
       {({ openConnectModal }) => (
         <div className="space-y-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-emerald-500/40"
-              style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <GitFork className="h-5 w-5 text-emerald-500" />
-                <h1 className="text-xl font-extrabold tracking-tight">Twin Execution</h1>
-                <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
-                  DUAL-LEG
-                </span>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-3">
+              <Link
+                href="/"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border hover:border-emerald-500/40"
+                style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <GitFork className="h-5 w-5 text-emerald-500" />
+                  <h1 className="text-xl font-extrabold tracking-tight">Twin Execution</h1>
+                  <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                    DUAL-LEG
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--ti-text-secondary)]">
+                  Execute two independent or paired synthetic contracts in the exact same tick window.
+                </p>
               </div>
-              <p className="text-xs text-[var(--ti-text-secondary)]">
-                Execute two independent or paired synthetic contracts in the exact same tick window.
-              </p>
             </div>
+
+            <SessionPnlHud
+              botSlug="twin-execution"
+              botTitle="Twin Execution"
+              sessionPnl={sessionPnl}
+              balance={activeBalance}
+              connected={Boolean(user)}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

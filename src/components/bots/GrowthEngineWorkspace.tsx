@@ -10,6 +10,7 @@ import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 const GROWTH_RATES = [
@@ -23,9 +24,11 @@ const GROWTH_RATES = [
 export function GrowthEngineWorkspace() {
   const { symbol, spot, pipSize } = useTickStore();
   const user = useAuthStore((s) => s.user);
+  const activeBalance = useAuthStore((s) => s.activeBalance);
   const live = useBotStore((s) => s.sessionsByBot["growth-engine"]) ?? IDLE_BOT_LIVE;
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
+  const [manualPnl, setManualPnl] = useState(0);
   const [growthRate, setGrowthRate] = useState<number>(0.02);
   const [stake, setStake] = useState("2.0");
   const [takeProfit, setTakeProfit] = useState("15.0");
@@ -62,6 +65,7 @@ export function GrowthEngineWorkspace() {
         confirm_real: isReal ? confirmReal : false,
         bot_slug: "growth-engine",
       });
+      setManualPnl((prev) => Math.round((prev + trade.profit) * 100) / 100);
       addConsoleEntry({
         level: trade.status === "won" ? "success" : "warn",
         category: "trades",
@@ -126,17 +130,17 @@ export function GrowthEngineWorkspace() {
     <WorkspaceShell>
       {({ openConnectModal }) => (
         <div className="space-y-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-emerald-500/40"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border hover:border-emerald-500/40"
                 style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <TrendingUp className="h-5 w-5 text-emerald-500" />
                   <h1 className="text-xl font-extrabold tracking-tight">Growth Engine</h1>
                   <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
@@ -149,18 +153,28 @@ export function GrowthEngineWorkspace() {
               </div>
             </div>
 
-            <select
-              value={symbol}
-              onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
-              className="rounded-xl border px-3 py-2 text-xs font-bold outline-none"
-              style={{ borderColor: "var(--ti-border-strong)", backgroundColor: "var(--ti-bg-surface)" }}
-            >
-              {SUPPORTED_MARKETS.map((m) => (
-                <option key={m.symbol} value={m.symbol}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SessionPnlHud
+                botSlug="growth-engine"
+                botTitle="Growth Engine"
+                sessionPnl={Math.round((manualPnl + live.netPnl) * 100) / 100}
+                balance={activeBalance}
+                connected={Boolean(user)}
+                isAutoRunning={isRunning}
+              />
+              <select
+                value={symbol}
+                onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
+                className="rounded-xl border px-3 py-2 text-xs font-bold outline-none"
+                style={{ borderColor: "var(--ti-border-strong)", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                {SUPPORTED_MARKETS.map((m) => (
+                  <option key={m.symbol} value={m.symbol}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
