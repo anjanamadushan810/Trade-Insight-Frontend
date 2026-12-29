@@ -481,6 +481,8 @@ export function MatrixGridWorkspace() {
               {/* Highlighted Session P/L & Balance HUD */}
               <div className="flex flex-wrap items-center gap-2.5">
                 <SessionPnlHud
+                  botSlug="matrix-grid"
+                  botTitle="Matrix Grid"
                   sessionPnl={sessionPnl}
                   balance={activeBalance}
                   connected={Boolean(user)}

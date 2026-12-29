@@ -520,6 +520,8 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <SessionPnlHud
+                  botSlug={mode}
+                  botTitle={meta.title}
                   sessionPnl={sessionPnl}
                   balance={activeBalance}
                   connected={Boolean(user)}

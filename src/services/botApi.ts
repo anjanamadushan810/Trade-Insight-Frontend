@@ -184,6 +184,9 @@ function recordLocalTradeIntoStores(trade: TradeLogItem) {
   });
 
   const authState = useAuthStore.getState();
+  const accountId = authState.user?.active_account?.login_id ?? "VRTC9042108";
+  botState.recordBotTrades([trade], accountId);
+
   const curBal = authState.activeBalance ?? 10000;
   authState.setBalanceSnapshot(
     Math.round((curBal + trade.profit) * 100) / 100,
@@ -214,7 +217,10 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
     const nextWins = state.journalSummary.wins + (trade.status === "won" ? 1 : 0);
     const nextLosses = state.journalSummary.losses + (trade.status === "lost" ? 1 : 0);
     const nextPnl = Math.round((state.journalSummary.net_pnl + trade.profit) * 100) / 100;
-    useBotStore.getState().setJournal({
+    const botState = useBotStore.getState();
+    const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
+    botState.recordBotTrades([trade], accountId);
+    botState.setJournal({
       total_trades: nextTotal,
       wins: nextWins,
       losses: nextLosses,
@@ -261,7 +267,10 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
     const nextWins = state.journalSummary.wins + res.wins;
     const nextLosses = state.journalSummary.losses + (res.total - res.wins);
     const nextPnl = Math.round((state.journalSummary.net_pnl + res.total_profit) * 100) / 100;
-    useBotStore.getState().setJournal({
+    const botState = useBotStore.getState();
+    const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
+    botState.recordBotTrades(attributedTrades, accountId);
+    botState.setJournal({
       total_trades: nextTotal,
       wins: nextWins,
       losses: nextLosses,

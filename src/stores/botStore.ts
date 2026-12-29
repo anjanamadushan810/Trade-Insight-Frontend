@@ -94,9 +94,85 @@ export function createIdleBotLive(botSlug: string): BotLiveStatus {
   };
 }
 
+export interface BotCumulativeStats {
+  netPnl: number;
+  tradesCount: number;
+  winsCount: number;
+  lossesCount: number;
+  updatedAt: string;
+}
+
+export const EMPTY_BOT_TOTALS: BotCumulativeStats = {
+  netPnl: 0,
+  tradesCount: 0,
+  winsCount: 0,
+  lossesCount: 0,
+  updatedAt: "",
+};
+
+const BOT_TOTALS_STORAGE_KEY = "ti_bot_cumulative_stats_v1";
+const recordedBotTradeIds = new Set<number>();
+
+export function makeBotStatsKey(accountId: string | null | undefined, botSlug: string): string {
+  return `${accountId || "sandbox"}::${botSlug}`;
+}
+
+function readPersistedBotTotals(): Record<string, BotCumulativeStats> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(BOT_TOTALS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, BotCumulativeStats>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePersistedBotTotals(map: Record<string, BotCumulativeStats>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BOT_TOTALS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function accumulateTradesIntoTotals(
+  currentMap: Record<string, BotCumulativeStats>,
+  trades: TradeLogItem[],
+  accountId: string
+): { map: Record<string, BotCumulativeStats>; changed: boolean } {
+  let nextMap: Record<string, BotCumulativeStats> | null = null;
+  for (const t of trades) {
+    if (!t.bot_slug || recordedBotTradeIds.has(t.id)) continue;
+    recordedBotTradeIds.add(t.id);
+    if (recordedBotTradeIds.size > 5000) {
+      const oldest = recordedBotTradeIds.values().next().value;
+      if (oldest !== undefined) recordedBotTradeIds.delete(oldest);
+    }
+
+    if (!nextMap) nextMap = { ...currentMap };
+    const key = makeBotStatsKey(accountId, t.bot_slug);
+    const prev = nextMap[key] ?? EMPTY_BOT_TOTALS;
+    const isWin = t.status === "won";
+    const isLoss = t.status === "lost";
+    nextMap[key] = {
+      netPnl: Math.round((prev.netPnl + (Number(t.profit) || 0)) * 100) / 100,
+      tradesCount: prev.tradesCount + 1,
+      winsCount: prev.winsCount + (isWin ? 1 : 0),
+      lossesCount: prev.lossesCount + (isLoss ? 1 : 0),
+      updatedAt: t.executed_at || new Date().toISOString(),
+    };
+  }
+  return nextMap ? { map: nextMap, changed: true } : { map: currentMap, changed: false };
+}
+
 interface BotStoreState {
   live: BotLiveStatus;
+  activeAccountId: string;
   sessionsByBot: Record<string, BotLiveStatus>;
+  botTotalsByKey: Record<string, BotCumulativeStats>;
   trades: TradeLogItem[];
   journalSummary: {
     total_trades: number;
@@ -105,6 +181,10 @@ interface BotStoreState {
     win_rate: number;
     net_pnl: number;
   };
+  hydrateBotTotals: () => void;
+  setActiveAccountId: (accountId: string) => void;
+  recordBotTrades: (trades: TradeLogItem[], accountId?: string) => void;
+  resetBotTotals: (botSlug: string, accountId?: string) => void;
   applyBotEvent: (event: Record<string, unknown>) => void;
   setActiveSession: (session: {
     id: number;
@@ -131,7 +211,9 @@ interface BotStoreState {
 
 export const useBotStore = create<BotStoreState>((set) => ({
   live: IDLE_BOT_LIVE,
+  activeAccountId: "VRTC9042108",
   sessionsByBot: {},
+  botTotalsByKey: {},
   trades: [],
   journalSummary: {
     total_trades: 0,
@@ -140,6 +222,45 @@ export const useBotStore = create<BotStoreState>((set) => ({
     win_rate: 0,
     net_pnl: 0,
   },
+  hydrateBotTotals: () =>
+    set((state) => {
+      const persisted = readPersistedBotTotals();
+      if (Object.keys(persisted).length === 0) return state;
+      return {
+        botTotalsByKey: {
+          ...persisted,
+          ...state.botTotalsByKey,
+        },
+      };
+    }),
+  setActiveAccountId: (accountId) =>
+    set((state) =>
+      accountId && accountId !== state.activeAccountId
+        ? { activeAccountId: accountId }
+        : state
+    ),
+  recordBotTrades: (trades, accountId) =>
+    set((state) => {
+      const acct = accountId || state.activeAccountId || "VRTC9042108";
+      const { map, changed } = accumulateTradesIntoTotals(
+        state.botTotalsByKey,
+        trades,
+        acct
+      );
+      if (!changed) return state;
+      writePersistedBotTotals(map);
+      return { botTotalsByKey: map };
+    }),
+  resetBotTotals: (botSlug, accountId) =>
+    set((state) => {
+      const acct = accountId || state.activeAccountId || "VRTC9042108";
+      const key = makeBotStatsKey(acct, botSlug);
+      if (!state.botTotalsByKey[key]) return state;
+      const nextMap = { ...state.botTotalsByKey };
+      delete nextMap[key];
+      writePersistedBotTotals(nextMap);
+      return { botTotalsByKey: nextMap };
+    }),
   applyBotEvent: (ev) =>
     set((state) => {
       const slug = String(ev.bot_slug ?? state.live.botSlug ?? "ai-auto-trader");
@@ -156,6 +277,14 @@ export const useBotStore = create<BotStoreState>((set) => ({
       const nextTrades = lastTrade
         ? [lastTrade, ...state.trades.filter((t) => t.id !== lastTrade.id)].slice(0, 80)
         : state.trades;
+
+      const acct = String(ev.account_login_id ?? state.activeAccountId ?? "VRTC9042108");
+      const totalsResult = lastTrade
+        ? accumulateTradesIntoTotals(state.botTotalsByKey, [lastTrade], acct)
+        : { map: state.botTotalsByKey, changed: false };
+      if (totalsResult.changed) {
+        writePersistedBotTotals(totalsResult.map);
+      }
 
       const prevBot = state.sessionsByBot[slug] ?? createIdleBotLive(slug);
 
@@ -180,6 +309,7 @@ export const useBotStore = create<BotStoreState>((set) => ({
           ...state.sessionsByBot,
           [slug]: updatedBot,
         },
+        botTotalsByKey: totalsResult.map,
         trades: nextTrades,
         journalSummary: lastTrade
           ? {
