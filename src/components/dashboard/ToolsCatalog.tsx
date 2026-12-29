@@ -187,7 +187,13 @@ const CATEGORIES = [
   { key: "accumulators", label: "Accumulators" },
 ];
 
-export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
+export function ToolsCatalog({
+  tools,
+  hideTitle = false,
+}: {
+  tools: BotCatalogItem[];
+  hideTitle?: boolean;
+}) {
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -207,20 +213,26 @@ export function ToolsCatalog({ tools }: { tools: BotCatalogItem[] }) {
 
   return (
     <section id="tools-catalog" className="scroll-mt-20 space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">
-              Deriv Trading Bots &amp; Analysis Tools
-            </h2>
-            <span className="rounded-full bg-[#FF5416]/15 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#FF5416]">
-              {tools.length}
-            </span>
+      <div
+        className={`flex flex-col gap-3 sm:flex-row sm:items-end ${
+          hideTitle ? "sm:justify-end" : "sm:justify-between"
+        }`}
+      >
+        {!hideTitle && (
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">
+                Deriv Trading Bots &amp; Analysis Tools
+              </h2>
+              <span className="rounded-full bg-[#FF5416]/15 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#FF5416]">
+                {tools.length}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--ti-text-secondary)]">
+              Ready-to-run algorithmic bots and digit analyzers — zero downloads, instant execution.
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-[var(--ti-text-secondary)]">
-            Ready-to-run algorithmic bots and digit analyzers — zero downloads, instant execution.
-          </p>
-        </div>
+        )}
 
         <div className="flex items-center gap-2">
           <div
