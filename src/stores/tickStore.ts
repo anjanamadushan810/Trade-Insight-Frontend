@@ -81,13 +81,23 @@ export const useTickStore = create<TickState>((set, get) => ({
     }));
     const digits = ticks.map((t) => t.digit);
     const latestQuote = sliced[sliced.length - 1];
-    set({
+    const latestDigit = digits[digits.length - 1] ?? 0;
+    set((state) => ({
       spot: latestQuote,
       pipSize,
       lastDigit: digits[digits.length - 1] ?? null,
       digitsHistory: digits,
       ticksHistory: ticks,
-    });
+      marketSnapshots: {
+        ...state.marketSnapshots,
+        [symbol]: {
+          spot: latestQuote,
+          digit: latestDigit,
+          pipSize,
+          digits: digits.slice(-50),
+        },
+      },
+    }));
   },
   pushTick: (symbol, quote, pipSize) => {
     const digit = extractLastDigit(quote, pipSize);

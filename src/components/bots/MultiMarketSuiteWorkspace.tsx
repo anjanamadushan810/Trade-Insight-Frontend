@@ -9,6 +9,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { MatrixGridWorkspace } from "@/components/bots/MatrixGridWorkspace";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type SuiteMode = "multi-strike" | "matrix-grid" | "digit-pad";
@@ -47,6 +48,10 @@ const MODE_META: Record<
 };
 
 export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
+  if (mode === "matrix-grid") {
+    return <MatrixGridWorkspace />;
+  }
+
   const meta = MODE_META[mode];
   const Icon = meta.icon;
 
@@ -141,16 +146,23 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-emerald-500/40"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[var(--ti-border-strong)]"
                 style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <div>
                 <div className="flex items-center gap-2">
-                  <Icon className="h-5 w-5 text-emerald-500" />
+                  <Icon className="h-5 w-5 text-[var(--ti-accent-primary)]" />
                   <h1 className="text-xl font-extrabold tracking-tight">{meta.title}</h1>
-                  <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                  <span
+                    className="rounded-md border px-2 py-0.5 text-[10px] font-bold"
+                    style={{
+                      borderColor: "var(--ti-border-strong)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                      color: "var(--ti-accent-primary)",
+                    }}
+                  >
                     {meta.badge}
                   </span>
                 </div>
@@ -162,7 +174,7 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
               <button
                 type="button"
                 onClick={() => setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol))}
-                className="rounded-xl border px-3 py-1.5 font-semibold hover:border-emerald-500/40"
+                className="rounded-xl border px-3 py-1.5 font-semibold transition hover:border-[var(--ti-border-strong)]"
                 style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
               >
                 Arm All 10
@@ -170,7 +182,7 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
               <button
                 type="button"
                 onClick={() => setSelectedMarkets([])}
-                className="rounded-xl border px-3 py-1.5 font-semibold hover:border-rose-500/40"
+                className="rounded-xl border px-3 py-1.5 font-semibold transition hover:border-[var(--ti-danger)]"
                 style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
               >
                 Clear
@@ -191,13 +203,15 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                     type="button"
                     onClick={() => toggleMarket(mkt.symbol)}
                     className={`flex flex-col gap-2.5 rounded-2xl border p-4 text-left transition ${
-                      armed
-                        ? "border-emerald-500/50 bg-emerald-500/[0.06]"
-                        : "opacity-75 hover:opacity-100"
+                      armed ? "" : "opacity-75 hover:opacity-100"
                     }`}
                     style={
                       armed
-                        ? undefined
+                        ? {
+                            borderColor: "var(--ti-accent-primary)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                            boxShadow: "0 0 0 1px var(--ti-accent-glow)",
+                          }
                         : {
                             borderColor: "var(--ti-border-subtle)",
                             backgroundColor: "var(--ti-bg-surface)",
@@ -208,7 +222,7 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                       <div className="flex items-center gap-2">
                         <CheckSquare
                           className={`h-4 w-4 ${
-                            armed ? "text-emerald-500" : "text-[var(--ti-text-muted)]"
+                            armed ? "text-[var(--ti-accent-primary)]" : "text-[var(--ti-text-muted)]"
                           }`}
                         />
                         <span className="text-xs font-extrabold">{mkt.label}</span>
@@ -230,9 +244,19 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                               key={idx}
                               className={`flex h-6 w-6 items-center justify-center rounded text-[11px] font-bold ${
                                 idx === recent.length - 1
-                                  ? "bg-emerald-500 text-slate-950"
-                                  : "bg-white/5 text-[var(--ti-text-secondary)]"
+                                  ? "bg-[#FF5416] text-white"
+                                  : "border text-[var(--ti-text-secondary)]"
                               }`}
+                              style={
+                                idx === recent.length - 1
+                                  ? undefined
+                                  : {
+                                      borderColor: "var(--ti-border-subtle)",
+                                      backgroundColor: armed
+                                        ? "var(--ti-bg-surface)"
+                                        : "var(--ti-bg-elevated)",
+                                    }
+                              }
                             >
                               {d}
                             </span>
@@ -240,7 +264,13 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                         )}
                       </div>
                       {snap && (
-                        <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[11px] font-bold text-emerald-400">
+                        <span
+                          className="rounded-md px-2 py-0.5 font-mono-num text-[11px] font-bold"
+                          style={{
+                            backgroundColor: "var(--ti-profit-soft)",
+                            color: "var(--ti-profit)",
+                          }}
+                        >
                           D:{snap.digit}
                         </span>
                       )}
@@ -253,11 +283,22 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
             {/* Control Ticket */}
             <div
               className="space-y-4 rounded-2xl border p-5 xl:col-span-4"
-              style={{ backgroundColor: "var(--ti-bg-surface)", borderColor: "var(--ti-border-subtle)" }}
+              style={{
+                backgroundColor: "var(--ti-bg-surface)",
+                borderColor: "var(--ti-border-subtle)",
+                boxShadow: "var(--ti-shadow-card)",
+              }}
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold">Basket Execution Ticket</h2>
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[11px] font-bold text-emerald-400">
+                <span
+                  className="rounded-md border px-2 py-0.5 font-mono-num text-[11px] font-bold"
+                  style={{
+                    borderColor: "var(--ti-border-strong)",
+                    backgroundColor: "var(--ti-bg-elevated)",
+                    color: "var(--ti-accent-primary)",
+                  }}
+                >
                   {selectedMarkets.length} Armed
                 </span>
               </div>
@@ -321,8 +362,8 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                       }}
                       className={`rounded-xl border py-2.5 font-mono-num text-sm font-extrabold transition ${
                         barrier === d
-                          ? "border-emerald-500 bg-emerald-500 text-slate-950"
-                          : "hover:border-emerald-500/45"
+                          ? "border-[#FF5416] bg-[#FF5416] text-white"
+                          : "hover:border-[var(--ti-border-strong)]"
                       }`}
                       style={
                         barrier === d
@@ -347,12 +388,19 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
               </div>
 
               {isReal && (
-                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
+                <label
+                  className="flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-[11px]"
+                  style={{
+                    borderColor: "var(--ti-warning)",
+                    backgroundColor: "var(--ti-warning-soft)",
+                    color: "var(--ti-warning)",
+                  }}
+                >
                   <input
                     type="checkbox"
                     checked={confirmReal}
                     onChange={(e) => setConfirmReal(e.target.checked)}
-                    className="mt-0.5 accent-amber-500"
+                    className="mt-0.5 accent-[#FF5416]"
                   />
                   <span>Confirm real-money batch execution on {user?.active_account?.login_id}</span>
                 </label>
@@ -362,7 +410,7 @@ export function MultiMarketSuiteWorkspace({ mode }: { mode: SuiteMode }) {
                 type="button"
                 disabled={busy || selectedMarkets.length === 0}
                 onClick={() => void fireBasket(null, openConnectModal)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] py-3 text-sm font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
                 <span>

@@ -3,7 +3,6 @@ import { isLocalUiSandbox } from "@/services/derivOAuth";
 import { useAuthStore } from "@/stores/authStore";
 import { useBotStore, type TradeLogItem } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
-import { useTickStore } from "@/stores/tickStore";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -89,7 +88,7 @@ export interface TradeSummaryResponse {
 }
 
 function buildSimulatedTrade(payload: InstantTradePayload): TradeLogItem {
-  const digit = useTickStore.getState().lastDigit ?? Math.floor(Math.random() * 10);
+  const digit = Math.floor(Math.random() * 10);
   const barrier = payload.barrier !== undefined ? Number(payload.barrier) : 4;
   let won = false;
   let payoutFactor = 0.95;

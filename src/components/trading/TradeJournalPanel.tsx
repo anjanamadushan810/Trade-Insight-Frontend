@@ -33,7 +33,14 @@ export function TradeJournalPanel() {
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-xl border"
+            style={{
+              borderColor: "var(--ti-border-strong)",
+              backgroundColor: "var(--ti-bg-elevated)",
+              color: "var(--ti-accent-primary)",
+            }}
+          >
             <History className="h-4 w-4" />
           </div>
           <div>
@@ -41,13 +48,13 @@ export function TradeJournalPanel() {
             <p className="text-[11px] text-[var(--ti-text-secondary)]">
               {journalSummary.total_trades} trades &bull; {journalSummary.wins}W /{" "}
               {journalSummary.losses}L &bull; Win Rate{" "}
-              <span className="font-mono-num font-bold text-emerald-500">
+              <span className="font-mono-num font-bold text-[var(--ti-profit)]">
                 {journalSummary.win_rate.toFixed(1)}%
               </span>{" "}
               &bull; Net{" "}
               <span
                 className={`font-mono-num font-bold ${
-                  journalSummary.net_pnl >= 0 ? "text-emerald-500" : "text-rose-500"
+                  journalSummary.net_pnl >= 0 ? "text-[var(--ti-profit)]" : "text-[var(--ti-danger)]"
                 }`}
               >
                 {journalSummary.net_pnl >= 0 ? "+" : ""}
@@ -61,7 +68,7 @@ export function TradeJournalPanel() {
           <button
             type="button"
             onClick={() => void handleRefresh()}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:border-emerald-500/40"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--ti-border-strong)]"
             style={{
               borderColor: "var(--ti-border-subtle)",
               backgroundColor: "var(--ti-bg-elevated)",
@@ -74,7 +81,12 @@ export function TradeJournalPanel() {
           <button
             type="button"
             onClick={() => void downloadTradeJournalCsv()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-500 transition hover:bg-emerald-500/20"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--ti-accent-primary)]"
+            style={{
+              borderColor: "var(--ti-border-strong)",
+              backgroundColor: "var(--ti-bg-elevated)",
+              color: "var(--ti-accent-primary)",
+            }}
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export CSV</span>
@@ -104,11 +116,15 @@ export function TradeJournalPanel() {
                 <th className="pb-2 text-right">Result</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 font-mono-num">
+            <tbody className="font-mono-num">
               {trades.slice(0, 12).map((t) => {
                 const won = t.status === "won";
                 return (
-                  <tr key={t.id} className="hover:bg-white/[0.02]">
+                  <tr
+                    key={t.id}
+                    className="border-t transition-colors hover:bg-[var(--ti-bg-elevated)]"
+                    style={{ borderColor: "var(--ti-border-subtle)" }}
+                  >
                     <td className="py-2 pr-3 text-[var(--ti-text-muted)]">
                       {new Date(t.executed_at).toLocaleTimeString([], {
                         hour12: false,
@@ -126,7 +142,7 @@ export function TradeJournalPanel() {
                     <td className="py-2 pr-3 text-right">${t.payout.toFixed(2)}</td>
                     <td
                       className={`py-2 pr-3 text-right font-bold ${
-                        won ? "text-emerald-500" : "text-rose-500"
+                        won ? "text-[var(--ti-profit)]" : "text-[var(--ti-danger)]"
                       }`}
                     >
                       {t.profit >= 0 ? "+" : ""}
@@ -134,11 +150,18 @@ export function TradeJournalPanel() {
                     </td>
                     <td className="py-2 text-right">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase"
+                        style={
                           won
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : "bg-rose-500/15 text-rose-500"
-                        }`}
+                            ? {
+                                backgroundColor: "var(--ti-profit-soft)",
+                                color: "var(--ti-profit)",
+                              }
+                            : {
+                                backgroundColor: "var(--ti-danger-soft)",
+                                color: "var(--ti-danger)",
+                              }
+                        }
                       >
                         {t.status}
                       </span>

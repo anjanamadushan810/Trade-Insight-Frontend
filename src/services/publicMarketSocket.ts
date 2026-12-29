@@ -24,11 +24,12 @@ class PublicMarketSocket {
 
   subscribeMultiMarkets(symbols: string[]): void {
     for (const s of symbols) {
-      if (s !== this.activeSymbol && !this.extraSymbols.has(s)) {
+      const alreadyTracked = this.extraSymbols.has(s);
+      if (!alreadyTracked) {
         this.extraSymbols.add(s);
-        if (this.ws?.readyState === WebSocket.OPEN) {
-          this.ws.send(JSON.stringify({ ticks: s, subscribe: 1 }));
-        }
+      }
+      if (!alreadyTracked && s !== this.activeSymbol && this.ws?.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ ticks: s, subscribe: 1 }));
       }
     }
   }
@@ -42,6 +43,11 @@ class PublicMarketSocket {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ forget_all: "ticks" }));
       this.subscribeTicks(symbol);
+      for (const extra of this.extraSymbols) {
+        if (extra !== this.activeSymbol) {
+          this.ws.send(JSON.stringify({ ticks: extra, subscribe: 1 }));
+        }
+      }
     } else {
       this.connect();
     }
