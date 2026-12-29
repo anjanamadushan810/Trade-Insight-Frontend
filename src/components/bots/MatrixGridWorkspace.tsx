@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -12,9 +12,16 @@ import {
   Crosshair,
   Flame,
   Grid3X3,
+  History,
+  Info,
   Loader2,
   Lock,
+  Minus,
+  Plus,
+  RefreshCw,
   Snowflake,
+  TrendingDown,
+  TrendingUp,
   Zap,
 } from "lucide-react";
 import { executeBatchTrades, type ContractKind } from "@/services/botApi";
@@ -61,51 +68,81 @@ const MANUAL_CONTRACT_OPTIONS: Array<{
   label: string;
   payoutLabel: string;
   payoutFactor: number;
+  recoveryFactor: number;
   needsBarrier: boolean;
+  describe: (digit: number) => string;
 }> = [
-  {
-    value: "DIGITDIFF",
-    label: "Digit Differs",
-    payoutLabel: "+9.6%",
-    payoutFactor: 0.096,
-    needsBarrier: true,
-  },
-  {
-    value: "DIGITMATCH",
-    label: "Digit Matches",
-    payoutLabel: "+800%",
-    payoutFactor: 8.0,
-    needsBarrier: true,
-  },
-  {
-    value: "DIGITOVER",
-    label: "Digit Over",
-    payoutLabel: "+95%",
-    payoutFactor: 0.95,
-    needsBarrier: true,
-  },
-  {
-    value: "DIGITUNDER",
-    label: "Digit Under",
-    payoutLabel: "+95%",
-    payoutFactor: 0.95,
-    needsBarrier: true,
-  },
-  {
-    value: "CALL",
-    label: "Rise (CALL)",
-    payoutLabel: "+95%",
-    payoutFactor: 0.95,
-    needsBarrier: false,
-  },
-  {
-    value: "PUT",
-    label: "Fall (PUT)",
-    payoutLabel: "+95%",
-    payoutFactor: 0.95,
-    needsBarrier: false,
-  },
-];
+    {
+      value: "DIGITDIFF",
+      label: "Digit Differs",
+      payoutLabel: "+9.6%",
+      payoutFactor: 0.096,
+      recoveryFactor: 11.2,
+      needsBarrier: true,
+      describe: (d) =>
+        `Differs ${d} wins if the next tick's last digit is anything except ${d} (~90% win chance).`,
+    },
+    {
+      value: "DIGITMATCH",
+      label: "Digit Matches",
+      payoutLabel: "+800%",
+      payoutFactor: 8.0,
+      recoveryFactor: 1.2,
+      needsBarrier: true,
+      describe: (d) =>
+        `Matches ${d} wins only if the next tick ends with digit ${d} (~8x payout on hit).`,
+    },
+    {
+      value: "DIGITOVER",
+      label: "Digit Over",
+      payoutLabel: "+95%",
+      payoutFactor: 0.95,
+      recoveryFactor: 2.1,
+      needsBarrier: true,
+      describe: (d) =>
+        `Over ${d} wins when the next tick's last digit is strictly greater than ${d}.`,
+    },
+    {
+      value: "DIGITUNDER",
+      label: "Digit Under",
+      payoutLabel: "+95%",
+      payoutFactor: 0.95,
+      recoveryFactor: 2.1,
+      needsBarrier: true,
+      describe: (d) =>
+        `Under ${d} wins when the next tick's last digit is strictly less than ${d}.`,
+    },
+    {
+      value: "CALL",
+      label: "Rise (CALL)",
+      payoutLabel: "+95%",
+      payoutFactor: 0.95,
+      recoveryFactor: 2.1,
+      needsBarrier: false,
+      describe: () =>
+        `Rise wins when the exit spot at expiry is strictly higher than your entry spot.`,
+    },
+    {
+      value: "PUT",
+      label: "Fall (PUT)",
+      payoutLabel: "+95%",
+      payoutFactor: 0.95,
+      recoveryFactor: 2.1,
+      needsBarrier: false,
+      describe: () =>
+        `Fall wins when the exit spot at expiry is strictly lower than your entry spot.`,
+    },
+  ];
+
+interface BasketHistoryRow {
+  id: number;
+  time: string;
+  contractLabel: string;
+  wins: number;
+  total: number;
+  staked: number;
+  netProfit: number;
+}
 
 const MANUAL_DURATION_PRESETS: Record<
   DurationUnit,
@@ -261,6 +298,20 @@ export function MatrixGridWorkspace() {
   const [durationUnit, setDurationUnit] = useState<DurationUnit>("t");
   const [duration, setDuration] = useState<string>("1");
   const [stakePerMarket, setStakePerMarket] = useState<string>("1.0");
+  const [cycleRecovery, setCycleRecovery] = useState(false);
+  const [autoFire, setAutoFire] = useState(false);
+  const [autoFireSec, setAutoFireSec] = useState<3 | 5 | 8>(5);
+  const [marketStakes, setMarketStakes] = useState<Record<string, number>>({});
+  const [marketResults, setMarketResults] = useState<
+    Record<string, { status: "won" | "lost"; profit: number }>
+  >({});
+  const [cycleWonCount, setCycleWonCount] = useState(0);
+  const [cycleTargetCount, setCycleTargetCount] = useState(0);
+  const [basketHistory, setBasketHistory] = useState<BasketHistoryRow[]>([]);
+  const [sessionBasketPnl, setSessionBasketPnl] = useState(0);
+  const [tickDirs, setTickDirs] = useState<Record<string, Array<"up" | "down">>>({});
+  const prevSpotsRef = useRef<Record<string, number>>({});
+  const fireBasketRef = useRef<(() => Promise<void>) | null>(null);
   const [confirmReal, setConfirmReal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lastResult, setLastResult] = useState<{
@@ -271,6 +322,25 @@ export function MatrixGridWorkspace() {
   useEffect(() => {
     publicMarketSocket.subscribeMultiMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
   }, []);
+
+  useEffect(() => {
+    const updates: Record<string, Array<"up" | "down">> = {};
+    let changed = false;
+    for (const m of SUPPORTED_MARKETS) {
+      const snap = marketSnapshots[m.symbol];
+      if (!snap) continue;
+      const prev = prevSpotsRef.current[m.symbol];
+      if (prev !== undefined && prev !== snap.spot) {
+        const dir: "up" | "down" = snap.spot > prev ? "up" : "down";
+        updates[m.symbol] = [...(tickDirs[m.symbol] ?? []), dir].slice(-6);
+        changed = true;
+      }
+      prevSpotsRef.current[m.symbol] = snap.spot;
+    }
+    if (changed) {
+      setTickDirs((prev) => ({ ...prev, ...updates }));
+    }
+  }, [marketSnapshots]);
 
   const isBotPhaseActive = ACTIVE_BOT_STATUSES.has(live.status);
   const isMatrixBotActive = live.botSlug === "matrix-grid" && isBotPhaseActive;
@@ -341,78 +411,174 @@ export function MatrixGridWorkspace() {
   const isManualDigitContract = manualContract.startsWith("DIGIT");
   const durationBounds = MANUAL_DURATION_PRESETS[durationUnit];
 
-  const parsedStake = Number(stakePerMarket) || 0;
-  const totalBasketRisk = Math.round(selectedMarkets.length * parsedStake * 100) / 100;
+  const parsedStake = Math.max(0, Number(stakePerMarket) || 0);
+  const totalBasketRisk = useMemo(() => {
+    const sum = selectedMarkets.reduce((acc, mkt) => {
+      const legStake = cycleRecovery ? marketStakes[mkt] ?? parsedStake : parsedStake;
+      return acc + legStake;
+    }, 0);
+    return Math.round(sum * 100) / 100;
+  }, [selectedMarkets, cycleRecovery, marketStakes, parsedStake]);
   const estWinPerLeg = Math.round(parsedStake * manualContractMeta.payoutFactor * 100) / 100;
 
-  async function fireManualBasket(openConnectModal: () => void) {
-    if (!user) {
-      openConnectModal();
-      return;
-    }
-    setLastResult(null);
-
-    if (selectedMarkets.length === 0) {
-      setLastResult({ tone: "danger", text: "Arm at least 1 market before firing." });
-      return;
+    function stepStake(delta: number) {
+      const cur = Number(stakePerMarket) || 1;
+      const next = Math.max(0.35, Math.round((cur + delta) * 100) / 100);
+      setStakePerMarket(next.toFixed(2));
     }
 
-    const stakeVal = Number(stakePerMarket);
-    if (Number.isNaN(stakeVal) || stakeVal < 0.35) {
-      setLastResult({ tone: "danger", text: "Stake per market must be at least $0.35." });
-      return;
+    function resetCycleState() {
+      setMarketStakes({});
+      setMarketResults({});
+      setCycleWonCount(0);
+      setCycleTargetCount(0);
     }
 
-    const durVal = Math.floor(Number(duration));
-    if (Number.isNaN(durVal) || durVal < durationBounds.min || durVal > durationBounds.max) {
-      setLastResult({
-        tone: "danger",
-        text: `Duration for ${durationBounds.label} must be between ${durationBounds.min} and ${durationBounds.max}.`,
-      });
-      return;
+    async function fireManualBasket(openConnectModal?: () => void) {
+      if (busy) return;
+      if (!user) {
+        setAutoFire(false);
+        openConnectModal?.();
+        return;
+      }
+      setLastResult(null);
+
+      if (selectedMarkets.length === 0) {
+        setAutoFire(false);
+        setLastResult({ tone: "danger", text: "Arm at least 1 market before firing." });
+        return;
+      }
+
+      const stakeVal = Number(stakePerMarket);
+      if (Number.isNaN(stakeVal) || stakeVal < 0.35) {
+        setAutoFire(false);
+        setLastResult({ tone: "danger", text: "Stake per market must be at least $0.35." });
+        return;
+      }
+
+      const durVal = Math.floor(Number(duration));
+      if (Number.isNaN(durVal) || durVal < durationBounds.min || durVal > durationBounds.max) {
+        setAutoFire(false);
+        setLastResult({
+          tone: "danger",
+          text: `Duration for ${durationBounds.label} must be between ${durationBounds.min} and ${durationBounds.max}.`,
+        });
+        return;
+      }
+
+      if (isManualDigitContract && durationUnit !== "t") {
+        setAutoFire(false);
+        setLastResult({
+          tone: "danger",
+          text: "Digit contracts execute in Ticks (1–10t). Switch contract to Rise/Fall for Seconds/Minutes.",
+        });
+        return;
+      }
+
+      if (isReal && !confirmReal) {
+        setAutoFire(false);
+        setLastResult({
+          tone: "danger",
+          text: "Confirm the real-account execution checkbox first.",
+        });
+        return;
+      }
+
+      const roundTargets = [...selectedMarkets];
+      const targetBaseline = cycleTargetCount > 0 ? cycleTargetCount : roundTargets.length;
+      if (cycleTargetCount === 0) setCycleTargetCount(roundTargets.length);
+
+      setBusy(true);
+      try {
+            const legsPayload = roundTargets.map((mkt) => {
+              const legStake = cycleRecovery
+                ? Math.min(250, Math.max(0.35, marketStakes[mkt] ?? stakeVal))
+                : stakeVal;
+              return {
+                market: mkt,
+                contract_type: manualContract as ContractKind,
+                stake: legStake,
+                duration: durVal,
+                duration_unit: durationUnit,
+                barrier: manualContractMeta.needsBarrier ? String(targetDigit) : undefined,
+                confirm_real: isReal ? confirmReal : false,
+        };
+    });
+
+    const roundStaked =
+      Math.round(legsPayload.reduce((acc, l) => acc + l.stake, 0) * 100) / 100;
+
+    const res = await executeBatchTrades(legsPayload, isReal ? confirmReal : false);
+
+    const nextResults: Record<string, { status: "won" | "lost"; profit: number }> = {
+      ...marketResults,
+    };
+    const nextStakes: Record<string, number> = { ...marketStakes };
+    const lostMarkets: string[] = [];
+
+    res.trades.forEach((tr, idx) => {
+      const mkt = tr.market || roundTargets[idx];
+      const won = tr.status === "won";
+      nextResults[mkt] = { status: won ? "won" : "lost", profit: tr.profit };
+      if (won) {
+        nextStakes[mkt] = stakeVal;
+      } else {
+        lostMarkets.push(mkt);
+        const prevLeg = legsPayload[idx]?.stake ?? stakeVal;
+        nextStakes[mkt] = Math.min(
+          250,
+          Math.round(prevLeg * manualContractMeta.recoveryFactor * 100) / 100
+        );
+      }
+    });
+
+    setMarketResults(nextResults);
+    setMarketStakes(nextStakes);
+    setSessionBasketPnl((prev) => Math.round((prev + res.total_profit) * 100) / 100);
+
+    const contractTag = `${manualContract}${manualContractMeta.needsBarrier ? ` ${targetDigit}` : ""
+      } · ${durVal}${durationUnit}`;
+
+    setBasketHistory((prev) =>
+      [
+        {
+          id: Date.now(),
+          time: new Date().toLocaleTimeString([], {
+            hour12: false,
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
+          contractLabel: contractTag,
+          wins: res.wins,
+          total: res.total,
+          staked: roundStaked,
+          netProfit: res.total_profit,
+        },
+        ...prev,
+      ].slice(0, 8)
+    );
+
+    if (cycleRecovery) {
+      if (lostMarkets.length === 0) {
+        extraNote = " · Cycle recovered! All markets won.";
+        setCycleWonCount(targetBaseline);
+        setAutoFire(false);
+      } else {
+        const recoveredNow = Math.max(0, targetBaseline - lostMarkets.length);
+        setCycleWonCount(recoveredNow);
+        setSelectedMarkets(lostMarkets);
+        extraNote = ` · ${lostMarkets.length} lost market(s) armed for recovery.`;
+      }
     }
 
-    if (isManualDigitContract && durationUnit !== "t") {
-      setLastResult({
-        tone: "danger",
-        text: "Digit contracts execute in Ticks (1–10t). Switch contract to Rise/Fall for Seconds/Minutes.",
-      });
-      return;
-    }
-
-    if (isReal && !confirmReal) {
-      setLastResult({
-        tone: "danger",
-        text: "Confirm the real-account execution checkbox first.",
-      });
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const res = await executeBatchTrades(
-        selectedMarkets.map((mkt) => ({
-          market: mkt,
-          contract_type: manualContract as ContractKind,
-          stake: stakeVal,
-          duration: durVal,
-          duration_unit: durationUnit,
-          barrier: manualContractMeta.needsBarrier ? String(targetDigit) : undefined,
-          confirm_real: isReal ? confirmReal : false,
-        })),
-        isReal ? confirmReal : false
-      );
-
-      const summaryText = `Executed ${res.total} legs (${manualContract}${
-        manualContractMeta.needsBarrier ? ` ${targetDigit}` : ""
-      } · ${durVal}${durationUnit}): ${res.wins}/${res.total} won · Net ${
-        res.total_profit >= 0 ? "+" : ""
-      }$${res.total_profit.toFixed(2)}`;
+    const summaryText = `Executed ${res.total} legs (${contractTag}): ${res.wins}/${res.total} won · Net ${res.total_profit >= 0 ? "+" : ""
+  }$${ res.total_profit.toFixed(2) }${ extraNote } `;
 
       addConsoleEntry({
         level: res.total_profit >= 0 ? "success" : "warn",
         category: "trades",
-        message: `Matrix Grid Basket: ${summaryText}`,
+        message: `Matrix Grid Basket: ${ summaryText } `,
       });
 
       setLastResult({
@@ -420,6 +586,7 @@ export function MatrixGridWorkspace() {
         text: summaryText,
       });
     } catch (err) {
+      setAutoFire(false);
       setLastResult({
         tone: "danger",
         text: err instanceof Error ? err.message : "Batch execution failed",
@@ -428,6 +595,16 @@ export function MatrixGridWorkspace() {
       setBusy(false);
     }
   }
+
+  fireBasketRef.current = () => fireManualBasket();
+
+  useEffect(() => {
+    if (!autoFire || execTab !== "basket") return;
+    const timer = setInterval(() => {
+      void fireBasketRef.current?.();
+    }, autoFireSec * 1000);
+    return () => clearInterval(timer);
+  }, [autoFire, execTab, autoFireSec]);
 
   return (
     <WorkspaceShell>
@@ -495,6 +672,31 @@ export function MatrixGridWorkspace() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div
+                className="flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono-num"
+                style={{
+                  borderColor: "var(--ti-border-subtle)",
+                  backgroundColor: "var(--ti-bg-surface)",
+                }}
+              >
+                <span className="text-[10.5px] font-semibold uppercase text-[var(--ti-text-muted)]">
+                  Basket P/L:
+                </span>
+                <span
+                  className="font-extrabold"
+                  style={{
+                    color:
+                      sessionBasketPnl > 0
+                        ? "var(--ti-profit)"
+                        : sessionBasketPnl < 0
+                          ? "var(--ti-danger)"
+                          : "var(--ti-text-primary)",
+                  }}
+                >
+                  {sessionBasketPnl >= 0 ? "+" : ""}${sessionBasketPnl.toFixed(2)}
+                </span>
+              </div>
+
               <div className="flex items-center gap-1.5">
                 <label
                   htmlFor="matrix-focus-market"
@@ -524,7 +726,10 @@ export function MatrixGridWorkspace() {
 
               <button
                 type="button"
-                onClick={() => setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol))}
+                onClick={() => {
+                  resetCycleState();
+                  setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
+                }}
                 className="rounded-xl border px-3 py-1.5 font-semibold transition hover:border-[var(--ti-accent-primary)]"
                 style={{
                   borderColor: "var(--ti-border-subtle)",
@@ -535,7 +740,10 @@ export function MatrixGridWorkspace() {
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedMarkets([])}
+                onClick={() => {
+                  setAutoFire(false);
+                  setSelectedMarkets([]);
+                }}
                 className="rounded-xl border px-3 py-1.5 font-semibold transition hover:border-[var(--ti-danger)]"
                 style={{
                   borderColor: "var(--ti-border-subtle)",
@@ -654,11 +862,11 @@ export function MatrixGridWorkspace() {
                           key={win}
                           type="button"
                           onClick={() => setSampleWindow(win)}
-                          className={`rounded-lg px-2.5 py-1 font-mono-num text-[11px] font-bold transition ${
-                            active
-                              ? "bg-[#FF5416] text-white"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                          className={`rounded - lg px - 2.5 py - 1 font - mono - num text - [11px] font - bold transition ${
+    active
+      ? "bg-[#FF5416] text-white"
+      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+  } `}
                         >
                           {win}t
                         </button>
@@ -742,7 +950,7 @@ export function MatrixGridWorkspace() {
                             (
                             {matrixStats.gaps[matrixStats.longestGapDigit] === null
                               ? "Unseen"
-                              : `${matrixStats.gaps[matrixStats.longestGapDigit]}t`}
+                              : `${ matrixStats.gaps[matrixStats.longestGapDigit] } t`}
                             )
                           </span>
                         </>
@@ -791,7 +999,7 @@ export function MatrixGridWorkspace() {
                           ? "Unseen"
                           : gap === 0
                             ? "Now"
-                            : `${gap}t`;
+                            : `${ gap } t`;
 
                     return (
                       <button
@@ -802,11 +1010,11 @@ export function MatrixGridWorkspace() {
                         title={
                           isMatrixBotActive
                             ? "Pause/Stop Auto Bot to change market or digit"
-                            : `Select digit ${d} as Target Digit`
+                            : `Select digit ${ d } as Target Digit`
                         }
-                        className={`relative flex flex-col justify-between rounded-xl border p-2.5 text-left transition ${
-                          isMatrixBotActive ? "cursor-not-allowed opacity-80" : "cursor-pointer"
-                        } ${isTarget ? "ring-1 ring-[#FF5416]" : "hover:border-[var(--ti-accent-primary)]"}`}
+                        className={`relative flex flex - col justify - between rounded - xl border p - 2.5 text - left transition ${
+    isMatrixBotActive ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+  } ${ isTarget ? "ring-1 ring-[#FF5416]" : "hover:border-[var(--ti-accent-primary)]" } `}
                         style={{
                           borderColor: isTarget
                             ? "var(--ti-accent-primary)"
@@ -818,11 +1026,11 @@ export function MatrixGridWorkspace() {
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span
-                            className={`font-mono-num text-base font-black ${
-                              isTarget
-                                ? "text-[var(--ti-accent-primary)]"
-                                : "text-[var(--ti-text-primary)]"
-                            }`}
+                            className={`font - mono - num text - base font - black ${
+    isTarget
+      ? "text-[var(--ti-accent-primary)]"
+      : "text-[var(--ti-text-primary)]"
+  } `}
                           >
                             {d}
                           </span>
@@ -870,7 +1078,7 @@ export function MatrixGridWorkspace() {
                             <div
                               className="h-full rounded-full transition-all duration-300"
                               style={{
-                                width: `${barWidth}%`,
+                                width: `${ barWidth }% `,
                                 backgroundColor: isTarget
                                   ? "var(--ti-accent-primary)"
                                   : isHot
@@ -926,9 +1134,9 @@ export function MatrixGridWorkspace() {
                         return (
                           <span
                             key={idx}
-                            className={`flex h-6 w-6 items-center justify-center rounded-md border text-[11px] font-extrabold ${
-                              isLast ? "ring-1 ring-[#FF5416]" : ""
-                            }`}
+                            className={`flex h - 6 w - 6 items - center justify - center rounded - md border text - [11px] font - extrabold ${
+    isLast ? "ring-1 ring-[#FF5416]" : ""
+  } `}
                             style={{
                               borderColor: isMatchTarget
                                 ? "var(--ti-accent-primary)"
@@ -1012,7 +1220,7 @@ export function MatrixGridWorkspace() {
                             title={
                               isMatrixBotActive && !isFocused
                                 ? "Pause/Stop Auto Bot to change market or digit"
-                                : `Inspect ${mkt.label} in 0–9 Matrix`
+                                : `Inspect ${ mkt.label } in 0–9 Matrix`
                             }
                             className="rounded-lg border px-2 py-0.5 text-[10px] font-extrabold uppercase transition disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                             style={{
@@ -1080,41 +1288,135 @@ export function MatrixGridWorkspace() {
                         )}
                       </div>
 
-                      {/* Bottom Row: Micro-telemetry */}
-                      <div className="flex items-center justify-between text-[10.5px] font-mono-num text-[var(--ti-text-secondary)]">
-                        <span>
-                          {microStats &&
-                          microStats.hotDigit !== null &&
-                          microStats.coldDigit !== null ? (
-                            <>
-                              Hot:{" "}
-                              <strong className="text-[var(--ti-profit)]">
-                                {microStats.hotDigit}
-                              </strong>{" "}
-                              &middot; Cold:{" "}
-                              <strong className="text-[var(--ti-danger)]">
-                                {microStats.coldDigit}
-                              </strong>
-                            </>
-                          ) : (
-                            <span>Warming up ({snapDigits.length}/10t)</span>
+                      {/* Bottom Row: Micro-telemetry, Per-Market Stake & Outcome */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[10.5px] font-mono-num" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-[var(--ti-text-primary)]">
+                            ${(cycleRecovery ? marketStakes[mkt.symbol] ?? parsedStake : parsedStake).toFixed(2)}
+                          </span>
+                          {(tickDirs[mkt.symbol]?.length ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-0.5" title="Recent spot ticks direction">
+                              {(tickDirs[mkt.symbol] ?? []).map((dir, i) =>
+                                dir === "up" ? (
+                                  <TrendingUp key={i} className="h-3 w-3 text-[var(--ti-profit)]" />
+                                ) : (
+                                  <TrendingDown key={i} className="h-3 w-3 text-[var(--ti-danger)]" />
+                                )
+                              )}
+                            </span>
                           )}
-                        </span>
-                        <span
-                          className="font-sans text-[10px] font-bold uppercase"
-                          style={{
-                            color: armed
-                              ? "var(--ti-profit)"
-                              : "var(--ti-text-muted)",
-                          }}
-                        >
-                          {armed ? "Armed" : "Standby"}
-                        </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {marketResults[mkt.symbol] ? (
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px] font-extrabold"
+                              style={{
+                                backgroundColor:
+                                  marketResults[mkt.symbol].status === "won"
+                                    ? "var(--ti-profit-soft)"
+                                    : "var(--ti-danger-soft)",
+                                color:
+                                  marketResults[mkt.symbol].status === "won"
+                                    ? "var(--ti-profit)"
+                                    : "var(--ti-danger)",
+                              }}
+                            >
+                              {marketResults[mkt.symbol].status === "won" ? "WON " : "LOST "}
+                              {marketResults[mkt.symbol].profit >= 0 ? "+" : ""}$
+                              {marketResults[mkt.symbol].profit.toFixed(2)}
+                            </span>
+                          ) : microStats &&
+                            microStats.hotDigit !== null &&
+                            microStats.coldDigit !== null ? (
+                            <span className="text-[var(--ti-text-secondary)]">
+                              H:<strong className="text-[var(--ti-profit)]">{microStats.hotDigit}</strong>{" "}
+                              C:<strong className="text-[var(--ti-danger)]">{microStats.coldDigit}</strong>
+                            </span>
+                          ) : (
+                            <span className="text-[var(--ti-text-muted)]">No trades</span>
+                          )}
+                          <span
+                            className="font-sans text-[10px] font-bold uppercase"
+                            style={{
+                              color: armed
+                                ? "var(--ti-profit)"
+                                : "var(--ti-text-muted)",
+                            }}
+                          >
+                            {armed ? "Armed" : "Standby"}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              {/* Compact Basket Cycle History */}
+              <section
+                className="rounded-2xl border p-4 space-y-2.5"
+                style={{
+                  backgroundColor: "var(--ti-bg-surface)",
+                  borderColor: "var(--ti-border-subtle)",
+                  boxShadow: "var(--ti-shadow-card)",
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-extrabold">
+                    <History className="h-4 w-4 text-[var(--ti-accent-primary)]" />
+                    <span>Basket Round History</span>
+                  </div>
+                  <span className="font-mono-num text-[11px] text-[var(--ti-text-muted)]">
+                    {basketHistory.length} round(s) this session
+                  </span>
+                </div>
+
+                {basketHistory.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-[var(--ti-text-muted)]">
+                    No baskets fired yet this session — click Fire Markets on the right to execute.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[11px] font-mono-num">
+                      <thead>
+                        <tr className="border-b text-[10px] uppercase text-[var(--ti-text-muted)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                          <th className="py-1.5 pr-3">Time</th>
+                          <th className="py-1.5 pr-3">Contract</th>
+                          <th className="py-1.5 pr-3">W–L</th>
+                          <th className="py-1.5 pr-3">Staked</th>
+                          <th className="py-1.5 text-right">Net P/L</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {basketHistory.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="border-b last:border-b-0"
+                            style={{ borderColor: "var(--ti-border-subtle)" }}
+                          >
+                            <td className="py-1.5 pr-3 text-[var(--ti-text-muted)]">{row.time}</td>
+                            <td className="py-1.5 pr-3 font-bold text-[var(--ti-text-primary)]">{row.contractLabel}</td>
+                            <td className="py-1.5 pr-3">
+                              {row.wins}W / {row.total - row.wins}L
+                            </td>
+                            <td className="py-1.5 pr-3">${row.staked.toFixed(2)}</td>
+                            <td
+                              className="py-1.5 text-right font-extrabold"
+                              style={{
+                                color:
+                                  row.netProfit >= 0 ? "var(--ti-profit)" : "var(--ti-danger)",
+                              }}
+                            >
+                              {row.netProfit >= 0 ? "+" : ""}${row.netProfit.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             </div>
 
             {/* Right Execution Panel (Dual Tabs: Auto Bot | Manual Basket) */}
@@ -1137,11 +1439,11 @@ export function MatrixGridWorkspace() {
                 <button
                   type="button"
                   onClick={() => setExecTab("auto")}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer ${
-                    execTab === "auto"
-                      ? "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-sm"
-                      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                  }`}
+                  className={`flex items - center justify - center gap - 1.5 rounded - lg py - 2 text - xs font - extrabold transition cursor - pointer ${
+    execTab === "auto"
+      ? "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-sm"
+      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+  } `}
                 >
                   <Bot className="h-3.5 w-3.5" />
                   <span>Auto Bot</span>
@@ -1149,11 +1451,11 @@ export function MatrixGridWorkspace() {
                 <button
                   type="button"
                   onClick={() => setExecTab("basket")}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer ${
-                    execTab === "basket"
-                      ? "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-sm"
-                      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                  }`}
+                  className={`flex items - center justify - center gap - 1.5 rounded - lg py - 2 text - xs font - extrabold transition cursor - pointer ${
+    execTab === "basket"
+      ? "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-sm"
+      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+  } `}
                 >
                   <Zap className="h-3.5 w-3.5" />
                   <span>Manual Basket</span>
@@ -1203,11 +1505,11 @@ export function MatrixGridWorkspace() {
                     </span>
                   </div>
 
-                  {/* Contract & Stake */}
-                  <div className="grid grid-cols-2 gap-3">
+                  {/* Contract & Stake Stepper */}
+                  <div className="space-y-2.5">
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                        Contract
+                        Trade Contract
                       </label>
                       <select
                         value={manualContract}
@@ -1229,23 +1531,62 @@ export function MatrixGridWorkspace() {
                       </select>
                     </div>
 
+                    {/* Plain-English Contract Rule Explainer */}
+                    <div
+                      className="flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px] leading-snug"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                        color: "var(--ti-text-secondary)",
+                      }}
+                    >
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ti-accent-primary)]" />
+                      <span>{manualContractMeta.describe(targetDigit)}</span>
+                    </div>
+
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                        Stake / Market ($)
+                        Stake / Trade ($)
                       </label>
-                      <input
-                        type="number"
-                        min="0.35"
-                        step="0.1"
-                        value={stakePerMarket}
-                        onChange={(e) => setStakePerMarket(e.target.value)}
-                        className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none"
-                        style={{
-                          borderColor: "var(--ti-border-strong)",
-                          backgroundColor: "var(--ti-bg-elevated)",
-                          color: "var(--ti-text-primary)",
-                        }}
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => stepStake(-0.5)}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                          }}
+                          aria-label="Decrease stake"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          min="0.35"
+                          step="0.1"
+                          value={stakePerMarket}
+                          onChange={(e) => setStakePerMarket(e.target.value)}
+                          className="font-mono-num h-9 w-full rounded-xl border px-3 text-center font-bold outline-none"
+                          style={{
+                            borderColor: "var(--ti-border-strong)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                            color: "var(--ti-text-primary)",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepStake(0.5)}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                          }}
+                          aria-label="Increase stake"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1284,11 +1625,11 @@ export function MatrixGridWorkspace() {
                                   ? "Digit contracts execute in Ticks (1–10t)"
                                   : MANUAL_DURATION_PRESETS[unit].label
                               }
-                              className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
-                                active
-                                  ? "bg-[#FF5416] text-white"
-                                  : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                              } ${disabledUnit ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}
+                              className={`rounded - md px - 2 py - 1 text - [10.5px] font - bold transition ${
+    active
+      ? "bg-[#FF5416] text-white"
+      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+  } ${ disabledUnit ? "cursor-not-allowed opacity-40" : "cursor-pointer" } `}
                             >
                               {MANUAL_DURATION_PRESETS[unit].label}
                             </button>
@@ -1370,11 +1711,11 @@ export function MatrixGridWorkspace() {
                               type="button"
                               disabled={busy || isMatrixBotActive}
                               onClick={() => handleTargetDigitSelect(d)}
-                              className={`rounded-xl border py-2 font-mono-num text-sm font-extrabold transition ${
-                                selected
-                                  ? "bg-[#FF5416] text-white"
-                                  : "hover:border-[var(--ti-accent-primary)]"
-                              } disabled:cursor-not-allowed disabled:opacity-55`}
+                              className={`rounded - xl border py - 2 font - mono - num text - sm font - extrabold transition ${
+    selected
+      ? "bg-[#FF5416] text-white"
+      : "hover:border-[var(--ti-accent-primary)]"
+  } disabled: cursor - not - allowed disabled: opacity - 55`}
                               style={{
                                 borderColor: selected
                                   ? "var(--ti-accent-primary)"
@@ -1391,31 +1732,176 @@ export function MatrixGridWorkspace() {
                     </div>
                   )}
 
-                  {/* Summary Metrics */}
-                  <div
-                    className="space-y-2 rounded-xl border px-3 py-2.5 text-xs"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--ti-text-secondary)]">Armed Markets</span>
-                      <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
-                        {selectedMarkets.length} / {SUPPORTED_MARKETS.length}
-                      </span>
+                  {/* 2-Cell Cost vs Win Payout Preview */}
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div
+                      className="rounded-xl border px-3 py-2.5"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Basket Cost
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-sm font-extrabold text-[var(--ti-text-primary)]">
+                        ${totalBasketRisk.toFixed(2)}{" "}
+                        <span className="text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                          ({selectedMarkets.length} trades)
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--ti-text-secondary)]">Total Basket Risk</span>
-                      <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
-                        ${totalBasketRisk.toFixed(2)}
-                      </span>
+
+                    <div
+                      className="rounded-xl border px-3 py-2.5"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
+                        Each Win Pays
+                      </div>
+                      <div className="mt-0.5 font-mono-num text-sm font-extrabold text-[var(--ti-profit)]">
+                        +${estWinPerLeg.toFixed(2)}{" "}
+                        <span className="text-[10.5px] font-semibold">
+                          ({manualContractMeta.payoutLabel})
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--ti-text-secondary)]">Est. Win Payout / Leg</span>
-                      <span className="font-mono-num font-bold text-[var(--ti-profit)]">
-                        {manualContractMeta.payoutLabel} (+${estWinPerLeg.toFixed(2)})
-                      </span>
+                  </div>
+
+                  {/* Per-Market Cycle Recovery & Auto-Fire Toggles */}
+                  <div className="space-y-2">
+                    <div
+                      className="rounded-xl border px-3 py-2.5"
+                      style={{
+                        borderColor: cycleRecovery
+                          ? "var(--ti-accent-primary)"
+                          : "var(--ti-border-subtle)",
+                        backgroundColor: cycleRecovery
+                          ? "var(--ti-accent-glow)"
+                          : "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
+                            <RefreshCw className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
+                            <span>Cycle Recovery</span>
+                          </div>
+                          <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--ti-text-secondary)]">
+                            Re-arms lost markets with scaled recovery stake until each wins its cycle.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cycleRecovery}
+                          onClick={() => {
+                            const next = !cycleRecovery;
+                            setCycleRecovery(next);
+                            if (!next) resetCycleState();
+                          }}
+                          className={`relative inline - flex h - 5 w - 9 shrink - 0 items - center rounded - full transition cursor - pointer ${
+    cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
+  } `}
+                        >
+                          <span
+                            className={`inline - block h - 3.5 w - 3.5 transform rounded - full bg - white transition ${
+    cycleRecovery ? "translate-x-4.5" : "translate-x-1"
+  } `}
+                          />
+                        </button>
+                      </div>
+
+                      {cycleRecovery && (
+                        <div className="mt-2 flex items-center justify-between border-t pt-1.5 font-mono-num text-[10.5px]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                          <span className="text-[var(--ti-text-secondary)]">
+                            {cycleWonCount}/{cycleTargetCount || selectedMarkets.length} markets won this cycle
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetCycleState();
+                              setSelectedMarkets(SUPPORTED_MARKETS.slice(0, 6).map((m) => m.symbol));
+                            }}
+                            className="font-sans font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                          >
+                            Reset Cycle
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div
+                      className="rounded-xl border px-3 py-2.5"
+                      style={{
+                        borderColor: autoFire
+                          ? "var(--ti-accent-primary)"
+                          : "var(--ti-border-subtle)",
+                        backgroundColor: autoFire
+                          ? "var(--ti-accent-glow)"
+                          : "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
+                            <Zap className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
+                            <span>Auto-Fire Basket</span>
+                          </div>
+                          <p className="mt-0.5 text-[10.5px] text-[var(--ti-text-secondary)]">
+                            {autoFire
+                              ? `Firing armed markets every ${ autoFireSec }s automatically`
+                              : "Off — press Fire manually below"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={autoFire}
+                          onClick={() => setAutoFire((v) => !v)}
+                          className={`relative inline - flex h - 5 w - 9 shrink - 0 items - center rounded - full transition cursor - pointer ${
+    autoFire ? "bg-[#FF5416]" : "bg-black/30"
+  } `}
+                        >
+                          <span
+                            className={`inline - block h - 3.5 w - 3.5 transform rounded - full bg - white transition ${
+    autoFire ? "translate-x-4.5" : "translate-x-1"
+  } `}
+                          />
+                        </button>
+                      </div>
+
+                      {autoFire && (
+                        <div className="mt-2 flex items-center gap-1.5 border-t pt-1.5" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                          <span className="text-[10px] font-semibold text-[var(--ti-text-muted)]">
+                            Interval:
+                          </span>
+                          {([3, 5, 8] as const).map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => setAutoFireSec(sec)}
+                              className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold cursor-pointer"
+                              style={{
+                                borderColor:
+                                  autoFireSec === sec
+                                    ? "var(--ti-accent-primary)"
+                                    : "var(--ti-border-subtle)",
+                                backgroundColor:
+                                  autoFireSec === sec
+                                    ? "#FF5416"
+                                    : "var(--ti-bg-surface)",
+                                color: autoFireSec === sec ? "#ffffff" : "var(--ti-text-secondary)",
+                              }}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1455,10 +1941,43 @@ export function MatrixGridWorkspace() {
                       <Zap className="h-4 w-4" />
                     )}
                     <span>
-                      Fire {selectedMarkets.length} Markets ({manualContract}
-                      {manualContractMeta.needsBarrier ? ` ${targetDigit}` : ""})
+                      Fire {selectedMarkets.length} &times; {manualContractMeta.label} &middot; $
+                      {totalBasketRisk.toFixed(2)}
                     </span>
                   </button>
+
+                  {basketHistory[0] && (
+                    <div
+                      className="rounded-xl border p-3 text-[11px]"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between font-bold text-[var(--ti-text-muted)] uppercase text-[10px]">
+                        <span>Last Basket ({basketHistory[0].time})</span>
+                        <span>
+                          {basketHistory[0].wins}/{basketHistory[0].total} Won
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between font-mono-num font-extrabold">
+                        <span className="text-[var(--ti-text-primary)]">
+                          {basketHistory[0].contractLabel}
+                        </span>
+                        <span
+                          style={{
+                            color:
+                              basketHistory[0].netProfit >= 0
+                                ? "var(--ti-profit)"
+                                : "var(--ti-danger)",
+                          }}
+                        >
+                          {basketHistory[0].netProfit >= 0 ? "+" : ""}$
+                          {basketHistory[0].netProfit.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   {lastResult && (
                     <div
