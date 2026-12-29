@@ -405,7 +405,7 @@ export function DigitPulseWorkspace() {
                   market={symbol}
                   barrier={barrier}
                   onBarrierChange={setBarrier}
-                  defaultContract="DIGITDIFF"
+                  defaultContract="CALL"
                   onOpenConnectModal={openConnectModal}
                 />
               ) : (

@@ -3,14 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Cloud, Server } from "lucide-react";
-import { useBotStore } from "@/stores/botStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { BotAutoRunnerPanel } from "@/components/trading/BotAutoRunnerPanel";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 export function CloudPilotWorkspace() {
-  const { live } = useBotStore();
+  const live = useBotStore((s) => s.sessionsByBot["cloud-pilot"]) ?? IDLE_BOT_LIVE;
   const globalSymbol = useTickStore((s) => s.symbol);
   const [market, setMarket] = useState(globalSymbol || "1HZ100V");
 

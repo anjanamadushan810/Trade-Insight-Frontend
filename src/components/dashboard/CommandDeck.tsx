@@ -16,7 +16,7 @@ import {
 import { stopAiAutoTrader } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
-import { useBotStore } from "@/stores/botStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 
@@ -34,7 +34,7 @@ export function CommandDeck({
   onLaunchClick,
 }: CommandDeckProps) {
   const user = useAuthStore((s) => s.user);
-  const { live } = useBotStore();
+  const live = useBotStore((s) => s.sessionsByBot["ai-auto-trader"]) ?? IDLE_BOT_LIVE;
   const { entries, clearEntries } = useConsoleStore();
   const {
     symbol,
@@ -105,7 +105,7 @@ export function CommandDeck({
     if (!live.sessionId || stopping) return;
     setStopping(true);
     try {
-      await stopAiAutoTrader(live.sessionId);
+      await stopAiAutoTrader(live.sessionId, "ai-auto-trader");
     } finally {
       setStopping(false);
     }
@@ -413,22 +413,20 @@ export function CommandDeck({
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    isRunning
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${isRunning
                       ? "border-[#22C55E]/40 bg-[#22C55E]/15 text-[var(--ti-profit)]"
                       : wsStatus === "live"
-                      ? "border-[#FF5416]/40 bg-[#FF5416]/12 text-[#FF5416]"
-                      : "border-[var(--ti-hero-inner-border)] text-[var(--ti-text-secondary)]"
-                  }`}
+                        ? "border-[#FF5416]/40 bg-[#FF5416]/12 text-[#FF5416]"
+                        : "border-[var(--ti-hero-inner-border)] text-[var(--ti-text-secondary)]"
+                    }`}
                 >
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isRunning
+                    className={`h-1.5 w-1.5 rounded-full ${isRunning
                         ? "bg-[#22C55E] animate-pulse"
                         : wsStatus === "live"
-                        ? "bg-[#FF5416] animate-pulse"
-                        : "bg-[#8C8286]"
-                    }`}
+                          ? "bg-[#FF5416] animate-pulse"
+                          : "bg-[#8C8286]"
+                      }`}
                   />
                   {isRunning ? "Running" : wsStatus === "live" ? "Live Stream" : "Standby"}
                 </span>
@@ -441,13 +439,12 @@ export function CommandDeck({
                     Session Net P/L
                   </span>
                   <div
-                    className={`font-mono text-2xl font-extrabold tracking-tight sm:text-[28px] ${
-                      live.netPnl > 0
+                    className={`font-mono text-2xl font-extrabold tracking-tight sm:text-[28px] ${live.netPnl > 0
                         ? "text-[var(--ti-profit)]"
                         : live.netPnl < 0
-                        ? "text-[var(--ti-danger)]"
-                        : "text-[var(--ti-text-primary)]"
-                    }`}
+                          ? "text-[var(--ti-danger)]"
+                          : "text-[var(--ti-text-primary)]"
+                      }`}
                   >
                     {live.netPnl >= 0 ? "+" : ""}
                     {live.netPnl.toFixed(2)}{" "}
@@ -566,22 +563,21 @@ export function CommandDeck({
                     return (
                       <div
                         key={d}
-                        className={`flex flex-col items-center rounded-lg border py-1 transition ${
-                          isLatest
+                        className={`flex flex-col items-center rounded-lg border py-1 transition ${isLatest
                             ? "border-[#FF5416] bg-[#FF5416]/18 text-[#FF5416] shadow-[0_0_10px_rgba(255,84,22,0.28)]"
                             : isHot
-                            ? "border-[#22C55E]/45 bg-[#22C55E]/12 text-[var(--ti-profit)]"
-                            : isCold
-                            ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[var(--ti-danger)]"
-                            : "text-[var(--ti-text-secondary)]"
-                        }`}
+                              ? "border-[#22C55E]/45 bg-[#22C55E]/12 text-[var(--ti-profit)]"
+                              : isCold
+                                ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[var(--ti-danger)]"
+                                : "text-[var(--ti-text-secondary)]"
+                          }`}
                         style={
                           isLatest || isHot || isCold
                             ? undefined
                             : {
-                                borderColor: "var(--ti-hero-inner-border)",
-                                backgroundColor: "var(--ti-bg-surface)",
-                              }
+                              borderColor: "var(--ti-hero-inner-border)",
+                              backgroundColor: "var(--ti-bg-surface)",
+                            }
                         }
                       >
                         <span className="font-mono text-[11px] font-extrabold">{d}</span>
@@ -626,11 +622,10 @@ export function CommandDeck({
                 key={tab}
                 type="button"
                 onClick={() => setLogFilter(tab)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold capitalize transition ${
-                  logFilter === tab
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold capitalize transition ${logFilter === tab
                     ? "bg-[#FF5416]/18 text-[#FF5416]"
                     : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
-                }`}
+                  }`}
               >
                 {tab}
               </button>
@@ -662,10 +657,10 @@ export function CommandDeck({
                 lvl === "success"
                   ? "text-[var(--ti-profit)]"
                   : lvl === "error"
-                  ? "text-[var(--ti-danger)]"
-                  : lvl === "warn" || lvl === "warning"
-                  ? "text-[#FF5416]"
-                  : "text-[var(--ti-console-text)]";
+                    ? "text-[var(--ti-danger)]"
+                    : lvl === "warn" || lvl === "warning"
+                      ? "text-[#FF5416]"
+                      : "text-[var(--ti-console-text)]";
 
               return (
                 <div key={entry.id} className="flex items-start gap-2.5 leading-relaxed">

@@ -6,7 +6,7 @@ import { ArrowLeft, Loader2, Play, Square, TrendingUp, Zap } from "lucide-react"
 import { executeInstantTrade, startAiAutoTrader, stopAiAutoTrader } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
-import { useBotStore } from "@/stores/botStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
@@ -23,7 +23,7 @@ const GROWTH_RATES = [
 export function GrowthEngineWorkspace() {
   const { symbol, spot, pipSize } = useTickStore();
   const user = useAuthStore((s) => s.user);
-  const { live } = useBotStore();
+  const live = useBotStore((s) => s.sessionsByBot["growth-engine"]) ?? IDLE_BOT_LIVE;
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
   const [growthRate, setGrowthRate] = useState<number>(0.02);
@@ -287,7 +287,9 @@ export function GrowthEngineWorkspace() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => live.sessionId && void stopAiAutoTrader(live.sessionId)}
+                    onClick={() =>
+                      live.sessionId && void stopAiAutoTrader(live.sessionId, "growth-engine")
+                    }
                     className="flex items-center justify-center gap-2 rounded-xl bg-rose-500 py-3 text-xs font-extrabold text-white"
                   >
                     <Square className="h-4 w-4 fill-current" />

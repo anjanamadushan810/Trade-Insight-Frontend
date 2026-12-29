@@ -41,8 +41,31 @@ export interface BotLiveStatus {
   winsCount: number;
 }
 
+export const IDLE_BOT_LIVE: BotLiveStatus = {
+  sessionId: null,
+  botSlug: "ai-auto-trader",
+  market: "1HZ100V",
+  status: "idle",
+  baseStake: 1,
+  currentStake: 1,
+  step: 0,
+  takeProfit: 10,
+  stopLoss: 10,
+  netPnl: 0,
+  tradesCount: 0,
+  winsCount: 0,
+};
+
+export function createIdleBotLive(botSlug: string): BotLiveStatus {
+  return {
+    ...IDLE_BOT_LIVE,
+    botSlug,
+  };
+}
+
 interface BotStoreState {
   live: BotLiveStatus;
+  sessionsByBot: Record<string, BotLiveStatus>;
   trades: TradeLogItem[];
   journalSummary: {
     total_trades: number;
@@ -72,26 +95,12 @@ interface BotStoreState {
     net_pnl: number;
     trades: TradeLogItem[];
   }) => void;
-  resetBot: () => void;
+  resetBot: (botSlug?: string) => void;
 }
 
-const INITIAL_LIVE: BotLiveStatus = {
-  sessionId: null,
-  botSlug: "ai-auto-trader",
-  market: "1HZ100V",
-  status: "idle",
-  baseStake: 1,
-  currentStake: 1,
-  step: 0,
-  takeProfit: 10,
-  stopLoss: 10,
-  netPnl: 0,
-  tradesCount: 0,
-  winsCount: 0,
-};
-
 export const useBotStore = create<BotStoreState>((set) => ({
-  live: INITIAL_LIVE,
+  live: IDLE_BOT_LIVE,
+  sessionsByBot: {},
   trades: [],
   journalSummary: {
     total_trades: 0,
@@ -107,24 +116,29 @@ export const useBotStore = create<BotStoreState>((set) => ({
         ? [lastTrade, ...state.trades.filter((t) => t.id !== lastTrade.id)].slice(0, 50)
         : state.trades;
 
-      const tradesCount = Number(ev.trades_count ?? state.live.tradesCount);
-      const winsCount = Number(ev.wins_count ?? state.live.winsCount);
-      const netPnl = Number(ev.net_pnl ?? state.live.netPnl);
+      const slug = String(ev.bot_slug ?? state.live.botSlug ?? "ai-auto-trader");
+      const prevBot = state.sessionsByBot[slug] ?? createIdleBotLive(slug);
+
+      const updatedBot: BotLiveStatus = {
+        sessionId: Number(ev.session_id ?? prevBot.sessionId),
+        botSlug: slug,
+        market: String(ev.market ?? prevBot.market),
+        status: (ev.status as BotPhaseStatus) || prevBot.status,
+        baseStake: Number(ev.base_stake ?? prevBot.baseStake),
+        currentStake: Number(ev.current_stake ?? prevBot.currentStake),
+        step: Number(ev.step ?? prevBot.step),
+        takeProfit: Number(ev.take_profit ?? prevBot.takeProfit),
+        stopLoss: Number(ev.stop_loss ?? prevBot.stopLoss),
+        netPnl: Number(ev.net_pnl ?? prevBot.netPnl),
+        tradesCount: Number(ev.trades_count ?? prevBot.tradesCount),
+        winsCount: Number(ev.wins_count ?? prevBot.winsCount),
+      };
 
       return {
-        live: {
-          sessionId: Number(ev.session_id ?? state.live.sessionId),
-          botSlug: String(ev.bot_slug ?? state.live.botSlug),
-          market: String(ev.market ?? state.live.market),
-          status: (ev.status as BotPhaseStatus) || state.live.status,
-          baseStake: Number(ev.base_stake ?? state.live.baseStake),
-          currentStake: Number(ev.current_stake ?? state.live.currentStake),
-          step: Number(ev.step ?? state.live.step),
-          takeProfit: Number(ev.take_profit ?? state.live.takeProfit),
-          stopLoss: Number(ev.stop_loss ?? state.live.stopLoss),
-          netPnl,
-          tradesCount,
-          winsCount,
+        live: updatedBot,
+        sessionsByBot: {
+          ...state.sessionsByBot,
+          [slug]: updatedBot,
         },
         trades: nextTrades,
         journalSummary: lastTrade
@@ -146,11 +160,13 @@ export const useBotStore = create<BotStoreState>((set) => ({
       };
     }),
   setActiveSession: (session) =>
-    set((state) => ({
-      live: {
-        ...state.live,
+    set((state) => {
+      const slug = session.bot_slug || "ai-auto-trader";
+      const prevBot = state.sessionsByBot[slug] ?? createIdleBotLive(slug);
+      const updatedBot: BotLiveStatus = {
+        ...prevBot,
         sessionId: session.id,
-        botSlug: session.bot_slug,
+        botSlug: slug,
         market: session.market,
         status: session.status as BotPhaseStatus,
         baseStake: session.stake,
@@ -160,8 +176,15 @@ export const useBotStore = create<BotStoreState>((set) => ({
         netPnl: session.net_pnl,
         tradesCount: session.trades_count,
         winsCount: session.wins_count,
-      },
-    })),
+      };
+      return {
+        live: updatedBot,
+        sessionsByBot: {
+          ...state.sessionsByBot,
+          [slug]: updatedBot,
+        },
+      };
+    }),
   setJournal: (data) =>
     set({
       trades: data.trades,
@@ -173,5 +196,16 @@ export const useBotStore = create<BotStoreState>((set) => ({
         net_pnl: data.net_pnl,
       },
     }),
-  resetBot: () => set({ live: INITIAL_LIVE }),
+  resetBot: (botSlug) =>
+    set((state) => {
+      if (!botSlug) {
+        return { live: IDLE_BOT_LIVE, sessionsByBot: {} };
+      }
+      const nextMap = { ...state.sessionsByBot };
+      delete nextMap[botSlug];
+      return {
+        sessionsByBot: nextMap,
+        live: state.live.botSlug === botSlug ? IDLE_BOT_LIVE : state.live,
+      };
+    }),
 }));

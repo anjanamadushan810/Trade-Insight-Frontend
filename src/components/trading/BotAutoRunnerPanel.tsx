@@ -20,7 +20,7 @@ import {
   type ContractKind,
 } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
-import { useBotStore } from "@/stores/botStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS } from "@/stores/tickStore";
 
@@ -33,14 +33,14 @@ export interface BotContractOption {
 }
 
 const DEFAULT_CONTRACT_OPTIONS: BotContractOption[] = [
+  { value: "CALL", label: "Rise (CALL)" },
+  { value: "PUT", label: "Fall (PUT)" },
+  { value: "DIGITEVEN", label: "Digit Even" },
+  { value: "DIGITODD", label: "Digit Odd" },
   { value: "DIGITDIFF", label: "Digit Differs" },
   { value: "DIGITMATCH", label: "Digit Matches" },
   { value: "DIGITOVER", label: "Digit Over" },
   { value: "DIGITUNDER", label: "Digit Under" },
-  { value: "DIGITEVEN", label: "Digit Even" },
-  { value: "DIGITODD", label: "Digit Odd" },
-  { value: "CALL", label: "Rise (CALL)" },
-  { value: "PUT", label: "Fall (PUT)" },
 ];
 
 const DURATION_PRESETS: Record<DurationUnit, { label: string; min: number; max: number; values: number[] }> = {
@@ -89,7 +89,7 @@ export function BotAutoRunnerPanel({
   onOpenConnectModal,
 }: BotAutoRunnerPanelProps) {
   const user = useAuthStore((s) => s.user);
-  const { live } = useBotStore();
+  const live = useBotStore((s) => s.sessionsByBot[botSlug]) ?? IDLE_BOT_LIVE;
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
   const [contractType, setContractType] = useState<ContractKind>(defaultContract);
@@ -222,7 +222,7 @@ export function BotAutoRunnerPanel({
     if (!live.sessionId || busy) return;
     setBusy(true);
     try {
-      await stopAiAutoTrader(live.sessionId);
+      await stopAiAutoTrader(live.sessionId, botSlug);
       addConsoleEntry({
         level: "warn",
         category: "trades",
@@ -237,8 +237,8 @@ export function BotAutoRunnerPanel({
     if (!live.sessionId || busy) return;
     setBusy(true);
     try {
-      if (isPaused) await resumeBotSession(live.sessionId);
-      else await pauseBotSession(live.sessionId);
+      if (isPaused) await resumeBotSession(live.sessionId, botSlug);
+      else await pauseBotSession(live.sessionId, botSlug);
     } finally {
       setBusy(false);
     }
