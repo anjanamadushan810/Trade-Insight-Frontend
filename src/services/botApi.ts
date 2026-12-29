@@ -38,7 +38,7 @@ export interface BotStartPayload {
   take_profit: number;
   stop_loss: number;
   duration: number;
-  duration_unit?: "t";
+  duration_unit?: "t" | "s" | "m";
   multiplier: number;
   max_steps: number;
   barrier?: string;
@@ -51,7 +51,7 @@ export interface InstantTradePayload {
   contract_type: ContractKind;
   stake: number;
   duration?: number;
-  duration_unit?: "t";
+  duration_unit?: "t" | "s" | "m";
   barrier?: string;
   growth_rate?: number;
   confirm_real: boolean;

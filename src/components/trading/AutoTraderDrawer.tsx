@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Loader2, Play, ShieldCheck, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, Clock, Loader2, Play, ShieldCheck, TrendingUp, X } from "lucide-react";
 import { startAiAutoTrader } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
+import type { DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
 
 interface AutoTraderDrawerProps {
   open: boolean;
@@ -32,12 +33,24 @@ export function AutoTraderDrawer({
   const [stake, setStake] = useState(String(defaultStake));
   const [takeProfit, setTakeProfit] = useState(String(defaultTakeProfit));
   const [stopLoss, setStopLoss] = useState(String(defaultStopLoss));
+  const [durationUnit, setDurationUnit] = useState<DurationUnit>("t");
   const [duration, setDuration] = useState("5");
   const [multiplier, setMultiplier] = useState("2.1");
   const [maxSteps, setMaxSteps] = useState("5");
   const [confirmReal, setConfirmReal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const ladder = useMemo(() => {
+    const base = Math.max(0.35, Number(stake) || 1);
+    const mult = strategy === "fixed" ? 1 : Math.max(1.1, Number(multiplier) || 2.1);
+    const cap = strategy === "fixed" ? 1 : Math.max(1, Math.min(10, Number(maxSteps) || 5));
+    const steps: number[] = [];
+    for (let i = 0; i < Math.min(4, cap); i++) {
+      steps.push(Math.round(base * Math.pow(mult, i) * 100) / 100);
+    }
+    return steps;
+  }, [stake, strategy, multiplier, maxSteps]);
 
   if (!open) return null;
 
@@ -78,7 +91,7 @@ export function AutoTraderDrawer({
         take_profit: parsedTp,
         stop_loss: parsedSl,
         duration: parsedDur,
-        duration_unit: "t",
+        duration_unit: durationUnit,
         multiplier: parsedMult,
         max_steps: parsedSteps,
         confirm_real: isReal ? confirmReal : false,
@@ -86,7 +99,7 @@ export function AutoTraderDrawer({
       addConsoleEntry({
         level: "success",
         category: "trades",
-        message: `Launched AI Auto Trader on ${market} (${contractType} · ${strategy})`,
+        message: `Launched AI Auto Trader on ${market} (${contractType} · ${parsedDur}${durationUnit} · ${strategy})`,
       });
       onClose();
     } catch (err) {
@@ -111,14 +124,13 @@ export function AutoTraderDrawer({
           style={{ borderColor: "var(--ti-border-subtle)" }}
         >
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF5416]/15 text-[#FF5416]">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-sm font-extrabold">AI Auto Trader Settings</h2>
               <p className="text-[11px] text-[var(--ti-text-secondary)]">
-                Account: {user?.active_account?.login_id ?? "—"} (
-                {isReal ? "REAL LIVE" : "DEMO"})
+                Account: {user?.active_account?.login_id ?? "—"} ({isReal ? "REAL LIVE" : "DEMO"})
               </p>
             </div>
           </div>
@@ -135,14 +147,13 @@ export function AutoTraderDrawer({
         {/* Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           {isReal && (
-            <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3 text-amber-300">
+            <div className="rounded-xl border border-[#FF5416]/45 bg-[#FF5416]/10 p-3 text-[#FF6B35]">
               <div className="flex items-center gap-2 font-bold">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>Real Account Execution Mode</span>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed">
-                Trades will execute on live funds ({user?.active_account?.login_id}). Double-check
-                your Stop Loss and Max Martingale Steps.
+                Trades execute on live funds ({user?.active_account?.login_id}). Double-check Stop Loss and Max Steps.
               </p>
             </div>
           )}
@@ -155,7 +166,7 @@ export function AutoTraderDrawer({
               <select
                 value={market}
                 onChange={(e) => setMarket(e.target.value)}
-                className="w-full rounded-xl border px-3 py-2 font-semibold outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border px-3 py-2 font-semibold outline-none focus:border-[#FF5416]"
                 style={{
                   borderColor: "var(--ti-border-strong)",
                   backgroundColor: "var(--ti-bg-elevated)",
@@ -178,7 +189,7 @@ export function AutoTraderDrawer({
                 onChange={(e) =>
                   setContractType(e.target.value as "CALL" | "PUT" | "DIGITEVEN" | "DIGITODD")
                 }
-                className="w-full rounded-xl border px-3 py-2 font-semibold outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border px-3 py-2 font-semibold outline-none focus:border-[#FF5416]"
                 style={{
                   borderColor: "var(--ti-border-strong)",
                   backgroundColor: "var(--ti-bg-elevated)",
@@ -192,15 +203,65 @@ export function AutoTraderDrawer({
             </div>
           </div>
 
+          {/* Duration Unit + Value */}
+          <div
+            className="space-y-2 rounded-xl border p-3"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
+                <Clock className="h-3.5 w-3.5 text-[#FF5416]" />
+                <span>Duration Unit</span>
+              </span>
+              <div className="flex gap-1">
+                {(
+                  [
+                    { id: "t", label: "Ticks" },
+                    { id: "s", label: "Seconds" },
+                    { id: "m", label: "Minutes" },
+                  ] as const
+                ).map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => setDurationUnit(u.id)}
+                    className={`rounded-md px-2 py-1 text-[10.5px] font-bold ${
+                      durationUnit === u.id
+                        ? "bg-[#FF5416] text-white"
+                        : "text-[var(--ti-text-secondary)]"
+                    }`}
+                  >
+                    {u.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              type="number"
+              min="1"
+              max={durationUnit === "t" ? 10 : durationUnit === "s" ? 300 : 60}
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+              className="font-mono-num w-full rounded-lg border px-3 py-1.5 font-bold outline-none focus:border-[#FF5416]"
+              style={{
+                borderColor: "var(--ti-border-strong)",
+                backgroundColor: "var(--ti-bg-surface)",
+              }}
+            />
+          </div>
+
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-              Money Management Strategy
+              On-Loss Money Management
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   { id: "martingale", label: "Martingale" },
-                  { id: "fixed", label: "Fixed Stake" },
+                  { id: "fixed", label: "Same Stake" },
                   { id: "anti_martingale", label: "Anti-Mart." },
                 ] as const
               ).map((item) => (
@@ -210,7 +271,7 @@ export function AutoTraderDrawer({
                   onClick={() => setStrategy(item.id)}
                   className={`rounded-xl border px-2.5 py-2 font-semibold transition ${
                     strategy === item.id
-                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-400"
+                      ? "border-[#FF5416] bg-[#FF5416]/15 text-[#FF5416]"
                       : "text-[var(--ti-text-secondary)]"
                   }`}
                   style={
@@ -239,7 +300,7 @@ export function AutoTraderDrawer({
                 min="0.35"
                 value={stake}
                 onChange={(e) => setStake(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500"
+                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
                 style={{
                   borderColor: "var(--ti-border-strong)",
                   backgroundColor: "var(--ti-bg-elevated)",
@@ -249,7 +310,7 @@ export function AutoTraderDrawer({
 
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                Take Profit ($)
+                Target ($)
               </label>
               <input
                 type="number"
@@ -257,7 +318,7 @@ export function AutoTraderDrawer({
                 min="0.5"
                 value={takeProfit}
                 onChange={(e) => setTakeProfit(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold text-emerald-500 outline-none focus:border-emerald-500"
+                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold text-[var(--ti-profit)] outline-none focus:border-[#FF5416]"
                 style={{
                   borderColor: "var(--ti-border-strong)",
                   backgroundColor: "var(--ti-bg-elevated)",
@@ -275,7 +336,7 @@ export function AutoTraderDrawer({
                 min="0.5"
                 value={stopLoss}
                 onChange={(e) => setStopLoss(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold text-rose-500 outline-none focus:border-emerald-500"
+                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold text-[var(--ti-danger)] outline-none focus:border-[#FF5416]"
                 style={{
                   borderColor: "var(--ti-border-strong)",
                   backgroundColor: "var(--ti-bg-elevated)",
@@ -284,82 +345,81 @@ export function AutoTraderDrawer({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                Ticks (1–15)
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="15"
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500"
-                style={{
-                  borderColor: "var(--ti-border-strong)",
-                  backgroundColor: "var(--ti-bg-elevated)",
-                }}
-              />
-            </div>
+          {strategy !== "fixed" && (
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                    Multiplier (x)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="1.1"
+                    max="5.0"
+                    value={multiplier}
+                    onChange={(e) => setMultiplier(e.target.value)}
+                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
+                    style={{
+                      borderColor: "var(--ti-border-strong)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  />
+                </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                Multiplier
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="1.1"
-                max="3.5"
-                disabled={strategy === "fixed"}
-                value={multiplier}
-                onChange={(e) => setMultiplier(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500 disabled:opacity-45"
-                style={{
-                  borderColor: "var(--ti-border-strong)",
-                  backgroundColor: "var(--ti-bg-elevated)",
-                }}
-              />
-            </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                    Max Steps
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={maxSteps}
+                    onChange={(e) => setMaxSteps(e.target.value)}
+                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
+                    style={{
+                      borderColor: "var(--ti-border-strong)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  />
+                </div>
+              </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                Max Steps
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="10"
-                disabled={strategy === "fixed"}
-                value={maxSteps}
-                onChange={(e) => setMaxSteps(e.target.value)}
-                className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500 disabled:opacity-45"
+              <div
+                className="rounded-lg border px-2.5 py-2 text-[10.5px]"
                 style={{
-                  borderColor: "var(--ti-border-strong)",
+                  borderColor: "var(--ti-border-subtle)",
                   backgroundColor: "var(--ti-bg-elevated)",
                 }}
-              />
+              >
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--ti-text-secondary)]">
+                  <TrendingUp className="h-3 w-3 text-[#FF5416]" />
+                  <span>Step Sequence:</span>
+                </span>{" "}
+                <span className="font-mono-num font-bold text-[#FF5416]">
+                  {ladder.map((s, idx) => `S${idx + 1} $${s.toFixed(2)}`).join(" → ")}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
 
           {isReal && (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#FF5416]/35 bg-[#FF5416]/10 p-3 text-[11px] text-[#FF6B35]">
               <input
                 type="checkbox"
                 checked={confirmReal}
                 onChange={(e) => setConfirmReal(e.target.checked)}
-                className="mt-0.5 accent-amber-500"
+                className="mt-0.5 accent-[#FF5416]"
               />
               <span>
-                I confirm I am trading with real funds on{" "}
-                <strong>{user?.active_account?.login_id}</strong> and accept the risk limits above.
+                I confirm trading with live funds on <strong>{user?.active_account?.login_id}</strong>.
               </span>
             </label>
           )}
 
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-400">
+            <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-xs text-[#EF4444]">
               {error}
             </div>
           )}
@@ -368,14 +428,14 @@ export function AutoTraderDrawer({
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 shadow-[0_0_24px_-6px_rgba(16,185,129,0.75)] transition hover:bg-emerald-400 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] py-3 text-sm font-extrabold text-white shadow-[0_10px_28px_-6px_rgba(255,84,22,0.55)] transition hover:brightness-110 disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Play className="h-4 w-4 fill-current" />
               )}
-              <span>Save &amp; Start AI Auto Trader</span>
+              <span>Run AI Auto Trader</span>
             </button>
           </div>
         </form>

@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Flame, Loader2, Radar, Zap } from "lucide-react";
+import { ArrowLeft, Bot, Flame, Loader2, Radar, Zap } from "lucide-react";
 import { executeInstantTrade } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { BotAutoRunnerPanel, type DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 const WINDOWS = [25, 50, 100, 500, 1000] as const;
@@ -18,9 +19,12 @@ export function DigitPulseWorkspace() {
   const user = useAuthStore((s) => s.user);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
+  const [execTab, setExecTab] = useState<"auto" | "instant">("auto");
   const [windowSize, setWindowSize] = useState<number>(100);
   const [barrier, setBarrier] = useState<number>(4);
   const [stake, setStake] = useState<string>("1.0");
+  const [durationUnit, setDurationUnit] = useState<DurationUnit>("t");
+  const [duration, setDuration] = useState<string>("1");
   const [confirmReal, setConfirmReal] = useState(false);
   const [busyContract, setBusyContract] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -49,7 +53,6 @@ export function DigitPulseWorkspace() {
     const hotDigit = pcts.indexOf(maxPct);
     const coldDigit = pcts.indexOf(minPct);
 
-    // Current Even/Odd streak from tail
     let streakLen = 0;
     let streakKind = "—";
     if (total > 0) {
@@ -88,6 +91,7 @@ export function DigitPulseWorkspace() {
     }
     setFeedback(null);
     const parsedStake = Number(stake);
+    const parsedDur = Math.max(1, Number(duration) || 1);
     if (Number.isNaN(parsedStake) || parsedStake < 0.35) {
       setFeedback("Stake must be at least $0.35.");
       return;
@@ -102,8 +106,8 @@ export function DigitPulseWorkspace() {
         market: symbol,
         contract_type: contractType,
         stake: parsedStake,
-        duration: 1,
-        duration_unit: "t",
+        duration: parsedDur,
+        duration_unit: durationUnit,
         barrier: ["DIGITOVER", "DIGITUNDER", "DIGITDIFF", "DIGITMATCH"].includes(contractType)
           ? String(barrier)
           : undefined,
@@ -113,7 +117,7 @@ export function DigitPulseWorkspace() {
       addConsoleEntry({
         level: won ? "success" : "warn",
         category: "trades",
-        message: `Digit Pulse ${won ? "WON" : "LOST"} (${contractType}) · ${
+        message: `Digit Pulse ${won ? "WON" : "LOST"} (${contractType} · ${parsedDur}${durationUnit}) · ${
           trade.profit >= 0 ? "+" : ""
         }${trade.profit.toFixed(2)}`,
       });
@@ -138,7 +142,7 @@ export function DigitPulseWorkspace() {
             <div className="flex items-center gap-3">
               <Link
                 href="/"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-emerald-500/40"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border hover:border-[#FF5416]/45"
                 style={{
                   borderColor: "var(--ti-border-subtle)",
                   backgroundColor: "var(--ti-bg-surface)",
@@ -148,14 +152,14 @@ export function DigitPulseWorkspace() {
               </Link>
               <div>
                 <div className="flex items-center gap-2">
-                  <Radar className="h-5 w-5 text-emerald-500" />
+                  <Radar className="h-5 w-5 text-[#FF5416]" />
                   <h1 className="text-xl font-extrabold tracking-tight">Digit Pulse</h1>
-                  <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500">
-                    LIVE ANALYZER
+                  <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+                    ANALYZER + AUTO BOT
                   </span>
                 </div>
                 <p className="text-xs text-[var(--ti-text-secondary)]">
-                  Real-time 0–9 last-digit distribution, Even/Odd &amp; Over/Under probabilities, and instant execution.
+                  Real-time 0–9 last-digit distribution, automated Martingale/Fixed runner, and 1-click execution.
                 </p>
               </div>
             </div>
@@ -192,7 +196,7 @@ export function DigitPulseWorkspace() {
                     onClick={() => setWindowSize(w)}
                     className={`rounded-lg px-2.5 py-1 font-mono-num font-semibold transition ${
                       windowSize === w
-                        ? "bg-emerald-500/20 text-emerald-400"
+                        ? "bg-[#FF5416]/18 text-[#FF5416]"
                         : "text-[var(--ti-text-secondary)]"
                     }`}
                   >
@@ -211,6 +215,7 @@ export function DigitPulseWorkspace() {
               style={{
                 backgroundColor: "var(--ti-bg-surface)",
                 borderColor: "var(--ti-border-subtle)",
+                boxShadow: "var(--ti-shadow-card)",
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -219,21 +224,27 @@ export function DigitPulseWorkspace() {
                     {spot !== null ? spot.toFixed(pipSize) : "—"}
                   </span>
                   {lastDigit !== null && (
-                    <span className="rounded-xl bg-emerald-500/15 px-3 py-1 font-mono-num text-sm font-extrabold text-emerald-400">
+                    <span className="rounded-xl bg-[#FF5416]/15 px-3 py-1 font-mono-num text-sm font-extrabold text-[#FF5416]">
                       Last Digit: {lastDigit}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-400">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#22C55E]/15 px-2.5 py-1 font-semibold text-[var(--ti-profit)]">
                     <Flame className="h-3.5 w-3.5" />
                     Hot: {stats.hotDigit} ({stats.pcts[stats.hotDigit].toFixed(1)}%)
                   </span>
-                  <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-400">
+                  <span className="rounded-lg bg-[#EF4444]/15 px-2.5 py-1 font-semibold text-[var(--ti-danger)]">
                     Cold: {stats.coldDigit} ({stats.pcts[stats.coldDigit].toFixed(1)}%)
                   </span>
-                  <span className="rounded-lg bg-white/5 px-2.5 py-1 font-mono-num text-[var(--ti-text-secondary)]">
+                  <span
+                    className="rounded-lg border px-2.5 py-1 font-mono-num text-[var(--ti-text-secondary)]"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
                     {stats.streakLen}x {stats.streakKind}
                   </span>
                 </div>
@@ -244,7 +255,7 @@ export function DigitPulseWorkspace() {
                 className="rounded-xl border p-4"
                 style={{
                   borderColor: "var(--ti-border-subtle)",
-                  backgroundColor: "var(--ti-bg-canvas)",
+                  backgroundColor: "var(--ti-bg-elevated)",
                 }}
               >
                 <div className="grid grid-cols-10 gap-2">
@@ -260,17 +271,19 @@ export function DigitPulseWorkspace() {
                         <div
                           className={`flex h-36 w-full items-end overflow-hidden rounded-lg p-1 ${
                             isLatest
-                              ? "bg-emerald-500/15 ring-1 ring-emerald-500"
-                              : "bg-white/5"
+                              ? "bg-[#FF5416]/15 ring-1 ring-[#FF5416]"
+                              : "bg-black/15"
                           }`}
                         >
                           <div
                             className={`w-full rounded-md transition-all duration-300 ${
                               isHot
-                                ? "bg-emerald-500"
+                                ? "bg-[#22C55E]"
                                 : isCold
-                                ? "bg-amber-500"
-                                : "bg-sky-500/70"
+                                ? "bg-[#EF4444]"
+                                : isLatest
+                                ? "bg-[#FF5416]"
+                                : "bg-[#FF7A45]/60"
                             }`}
                             style={{ height: `${Math.min(100, Math.max(8, pct * 4.2))}%` }}
                           />
@@ -280,8 +293,8 @@ export function DigitPulseWorkspace() {
                           onClick={() => setBarrier(digit)}
                           className={`flex h-8 w-8 items-center justify-center rounded-lg font-mono-num text-xs font-extrabold transition ${
                             barrier === digit
-                              ? "bg-emerald-500 text-slate-950"
-                              : "bg-white/5 text-[var(--ti-text-primary)] hover:bg-white/10"
+                              ? "bg-[#FF5416] text-white shadow-sm"
+                              : "bg-black/15 text-[var(--ti-text-primary)] hover:bg-[#FF5416]/20"
                           }`}
                           title={`Set barrier to digit ${digit}`}
                         >
@@ -292,7 +305,7 @@ export function DigitPulseWorkspace() {
                   })}
                 </div>
                 <p className="mt-3 text-center text-[11px] text-[var(--ti-text-muted)]">
-                  Sample: {stats.total} ticks ({wsStatus.toUpperCase()}) &bull; Click any digit button (0–9) to set active Barrier ({barrier})
+                  Sample: {stats.total} ticks ({wsStatus.toUpperCase()}) &bull; Click any digit (0–9) to set Target Digit ({barrier})
                 </p>
               </div>
 
@@ -306,12 +319,12 @@ export function DigitPulseWorkspace() {
                   }}
                 >
                   <div className="mb-2 flex justify-between text-xs font-bold">
-                    <span className="text-emerald-400">EVEN {stats.evenPct.toFixed(1)}%</span>
-                    <span className="text-amber-400">ODD {stats.oddPct.toFixed(1)}%</span>
+                    <span className="text-[var(--ti-profit)]">EVEN {stats.evenPct.toFixed(1)}%</span>
+                    <span className="text-[#FF6B35]">ODD {stats.oddPct.toFixed(1)}%</span>
                   </div>
-                  <div className="flex h-2.5 overflow-hidden rounded-full bg-amber-500/30">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-[#FF6B35]/25">
                     <div
-                      className="bg-emerald-500 transition-all duration-300"
+                      className="bg-[#22C55E] transition-all duration-300"
                       style={{ width: `${stats.evenPct}%` }}
                     />
                   </div>
@@ -325,16 +338,16 @@ export function DigitPulseWorkspace() {
                   }}
                 >
                   <div className="mb-2 flex justify-between text-xs font-bold">
-                    <span className="text-sky-400">
+                    <span className="text-[#3B82F6]">
                       OVER {barrier}: {stats.overPct.toFixed(1)}%
                     </span>
-                    <span className="text-rose-400">
+                    <span className="text-[var(--ti-danger)]">
                       UNDER {barrier}: {stats.underPct.toFixed(1)}%
                     </span>
                   </div>
-                  <div className="flex h-2.5 overflow-hidden rounded-full bg-rose-500/30">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-[#EF4444]/25">
                     <div
-                      className="bg-sky-500 transition-all duration-300"
+                      className="bg-[#3B82F6] transition-all duration-300"
                       style={{ width: `${stats.overPct}%` }}
                     />
                   </div>
@@ -342,103 +355,186 @@ export function DigitPulseWorkspace() {
               </div>
             </div>
 
-            {/* Right 4 cols: One-Click Digit Execution Ticket */}
+            {/* Right 4 cols: Dual-Tab Execution (Auto Bot Runner | 1-Click Instant) */}
             <div
               className="space-y-4 rounded-2xl border p-5 xl:col-span-4"
               style={{
                 backgroundColor: "var(--ti-bg-surface)",
                 borderColor: "var(--ti-border-subtle)",
+                boxShadow: "var(--ti-shadow-card)",
               }}
             >
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-emerald-500" />
-                <h2 className="text-sm font-extrabold">Instant Digit Execution</h2>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                    Stake ($)
-                  </label>
-                  <input
-                    type="number"
-                    min="0.35"
-                    step="0.1"
-                    value={stake}
-                    onChange={(e) => setStake(e.target.value)}
-                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                    Target Digit (0–9)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="9"
-                    value={barrier}
-                    onChange={(e) =>
-                      setBarrier(Math.max(0, Math.min(9, Number(e.target.value) || 0)))
-                    }
-                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-emerald-500"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  />
-                </div>
-              </div>
-
-              {isReal && (
-                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-300">
-                  <input
-                    type="checkbox"
-                    checked={confirmReal}
-                    onChange={(e) => setConfirmReal(e.target.checked)}
-                    className="mt-0.5 accent-amber-500"
-                  />
-                  <span>Confirm real-money execution on {user?.active_account?.login_id}</span>
-                </label>
-              )}
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                {(
-                  [
-                    { type: "DIGITOVER", label: `Over ${barrier}`, cls: "bg-sky-500/15 text-sky-400 border-sky-500/35 hover:bg-sky-500/25" },
-                    { type: "DIGITUNDER", label: `Under ${barrier}`, cls: "bg-rose-500/15 text-rose-400 border-rose-500/35 hover:bg-rose-500/25" },
-                    { type: "DIGITEVEN", label: "Even", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/25" },
-                    { type: "DIGITODD", label: "Odd", cls: "bg-amber-500/15 text-amber-400 border-amber-500/35 hover:bg-amber-500/25" },
-                    { type: "DIGITDIFF", label: `Differs ${barrier}`, cls: "bg-emerald-500 text-slate-950 border-emerald-500 hover:bg-emerald-400" },
-                    { type: "DIGITMATCH", label: `Matches ${barrier}`, cls: "bg-white/10 text-[var(--ti-text-primary)] border-white/20 hover:bg-white/20" },
-                  ] as const
-                ).map((btn) => (
-                  <button
-                    key={btn.type}
-                    type="button"
-                    disabled={busyContract !== null}
-                    onClick={() => void runInstant(btn.type, openConnectModal)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-bold transition disabled:opacity-50 ${btn.cls}`}
-                  >
-                    {busyContract === btn.type && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span>{btn.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {feedback && (
-                <div
-                  className="rounded-xl border p-3 font-mono-num text-xs"
-                  style={{
-                    borderColor: "var(--ti-border-strong)",
-                    backgroundColor: "var(--ti-bg-elevated)",
-                  }}
+              {/* Mode Tabs */}
+              <div
+                className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                style={{
+                  borderColor: "var(--ti-border-subtle)",
+                  backgroundColor: "var(--ti-bg-elevated)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setExecTab("auto")}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition ${
+                    execTab === "auto"
+                      ? "bg-gradient-to-r from-[#FF5416] to-[#DC2626] text-white shadow-sm"
+                      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                  }`}
                 >
-                  {feedback}
+                  <Bot className="h-3.5 w-3.5" />
+                  <span>Auto Bot</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExecTab("instant")}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition ${
+                    execTab === "instant"
+                      ? "bg-gradient-to-r from-[#FF5416] to-[#DC2626] text-white shadow-sm"
+                      : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>Instant Click</span>
+                </button>
+              </div>
+
+              {execTab === "auto" ? (
+                <BotAutoRunnerPanel
+                  botSlug="digit-pulse"
+                  botTitle="Digit Pulse"
+                  market={symbol}
+                  barrier={barrier}
+                  onBarrierChange={setBarrier}
+                  defaultContract="DIGITDIFF"
+                  onOpenConnectModal={openConnectModal}
+                />
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                        Stake ($)
+                      </label>
+                      <input
+                        type="number"
+                        min="0.35"
+                        step="0.1"
+                        value={stake}
+                        onChange={(e) => setStake(e.target.value)}
+                        className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
+                        style={{
+                          borderColor: "var(--ti-border-strong)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                        Target Digit (0–9)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="9"
+                        value={barrier}
+                        onChange={(e) =>
+                          setBarrier(Math.max(0, Math.min(9, Number(e.target.value) || 0)))
+                        }
+                        className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
+                        style={{
+                          borderColor: "var(--ti-border-strong)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Duration Unit & Value */}
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                        Duration Unit
+                      </label>
+                      <select
+                        value={durationUnit}
+                        onChange={(e) => setDurationUnit(e.target.value as DurationUnit)}
+                        className="w-full rounded-xl border px-3 py-2 font-bold outline-none"
+                        style={{
+                          borderColor: "var(--ti-border-strong)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        <option value="t">Ticks (t)</option>
+                        <option value="s">Seconds (s)</option>
+                        <option value="m">Minutes (m)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
+                        Duration
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={durationUnit === "t" ? 10 : durationUnit === "s" ? 300 : 60}
+                        value={duration}
+                        onChange={(e) => setDuration(e.target.value)}
+                        className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none"
+                        style={{
+                          borderColor: "var(--ti-border-strong)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {isReal && (
+                    <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#FF5416]/40 bg-[#FF5416]/10 p-2.5 text-[11px] text-[#FF6B35]">
+                      <input
+                        type="checkbox"
+                        checked={confirmReal}
+                        onChange={(e) => setConfirmReal(e.target.checked)}
+                        className="mt-0.5 accent-[#FF5416]"
+                      />
+                      <span>Confirm real-money execution on {user?.active_account?.login_id}</span>
+                    </label>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    {(
+                      [
+                        { type: "DIGITOVER", label: `Over ${barrier}`, cls: "bg-[#3B82F6]/15 text-[#3B82F6] border-[#3B82F6]/35 hover:bg-[#3B82F6]/25" },
+                        { type: "DIGITUNDER", label: `Under ${barrier}`, cls: "bg-[#EF4444]/15 text-[var(--ti-danger)] border-[#EF4444]/35 hover:bg-[#EF4444]/25" },
+                        { type: "DIGITEVEN", label: "Even", cls: "bg-[#22C55E]/15 text-[var(--ti-profit)] border-[#22C55E]/35 hover:bg-[#22C55E]/25" },
+                        { type: "DIGITODD", label: "Odd", cls: "bg-[#F59E0B]/15 text-[#D97706] border-[#F59E0B]/35 hover:bg-[#F59E0B]/25" },
+                        { type: "DIGITDIFF", label: `Differs ${barrier}`, cls: "bg-gradient-to-r from-[#FF5416] to-[#DC2626] text-white border-[#FF5416] hover:brightness-110" },
+                        { type: "DIGITMATCH", label: `Matches ${barrier}`, cls: "border-[var(--ti-border-strong)] bg-[var(--ti-bg-elevated)] text-[var(--ti-text-primary)] hover:border-[#FF5416]/50" },
+                      ] as const
+                    ).map((btn) => (
+                      <button
+                        key={btn.type}
+                        type="button"
+                        disabled={busyContract !== null}
+                        onClick={() => void runInstant(btn.type, openConnectModal)}
+                        className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-bold transition disabled:opacity-50 ${btn.cls}`}
+                      >
+                        {busyContract === btn.type && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        <span>{btn.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {feedback && (
+                    <div
+                      className="rounded-xl border p-3 font-mono-num text-xs"
+                      style={{
+                        borderColor: "var(--ti-border-strong)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      {feedback}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
