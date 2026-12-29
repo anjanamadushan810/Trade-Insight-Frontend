@@ -102,14 +102,20 @@ function buildSimulatedTrade(payload: InstantTradePayload): TradeLogItem {
       won = digit === barrier;
       payoutFactor = 8.0;
       break;
-    case "DIGITOVER":
+    case "DIGITOVER": {
       won = digit > barrier;
-      payoutFactor = 0.95;
+      const winProb = Math.max(0.1, (9 - barrier) / 10);
+      payoutFactor =
+        barrier === 0 ? 0.07 : barrier === 1 ? 0.22 : barrier === 3 ? 0.6 : Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
       break;
-    case "DIGITUNDER":
+    }
+    case "DIGITUNDER": {
       won = digit < barrier;
-      payoutFactor = 0.95;
+      const winProb = Math.max(0.1, barrier / 10);
+      payoutFactor =
+        barrier === 9 ? 0.07 : barrier === 8 ? 0.22 : barrier === 6 ? 0.6 : Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
       break;
+    }
     case "DIGITEVEN":
       won = digit % 2 === 0;
       payoutFactor = 0.95;
@@ -123,8 +129,8 @@ function buildSimulatedTrade(payload: InstantTradePayload): TradeLogItem {
       payoutFactor = 0.35;
       break;
     default:
-      won = Math.random() < 0.56;
-      payoutFactor = 0.95;
+      won = Math.random() < 0.54;
+      payoutFactor = 0.85;
       break;
   }
 
