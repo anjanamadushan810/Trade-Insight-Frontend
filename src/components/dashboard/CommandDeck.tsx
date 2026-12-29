@@ -55,7 +55,16 @@ export function CommandDeck({
     live.status === "analyzing" ||
     live.status === "open_trade";
   const isPaused = live.status === "paused";
-  const activeStake = live.currentStake || defaultStake;
+  const isActiveSession = isRunning || isPaused;
+
+  const displayBaseStake =
+    isActiveSession && live.baseStake > 0 ? live.baseStake : defaultStake;
+  const activeStake =
+    isActiveSession && live.currentStake > 0 ? live.currentStake : defaultStake;
+  const displayTakeProfit =
+    isActiveSession && live.takeProfit > 0 ? live.takeProfit : defaultTakeProfit;
+  const displayStopLoss =
+    isActiveSession && live.stopLoss > 0 ? live.stopLoss : defaultStopLoss;
 
   const winRate =
     live.tradesCount > 0
@@ -299,7 +308,7 @@ export function CommandDeck({
                   Base Stake
                 </span>
                 <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-text-primary)]">
-                  ${activeStake.toFixed(2)}
+                  ${displayBaseStake.toFixed(2)}
                 </span>
               </div>
 
@@ -314,7 +323,7 @@ export function CommandDeck({
                   Take Profit
                 </span>
                 <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-profit)]">
-                  +${defaultTakeProfit.toFixed(2)}
+                  +${displayTakeProfit.toFixed(2)}
                 </span>
               </div>
 
@@ -329,7 +338,7 @@ export function CommandDeck({
                   Stop Loss
                 </span>
                 <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-danger)]">
-                  -${defaultStopLoss.toFixed(2)}
+                  -${displayStopLoss.toFixed(2)}
                 </span>
               </div>
             </div>

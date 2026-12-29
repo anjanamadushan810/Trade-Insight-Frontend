@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Clock, Loader2, Play, ShieldCheck, TrendingUp, X } from "lucide-react";
 import { startAiAutoTrader } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
+import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import type { DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
@@ -24,6 +25,7 @@ export function AutoTraderDrawer({
   defaultStopLoss,
 }: AutoTraderDrawerProps) {
   const user = useAuthStore((s) => s.user);
+  const live = useBotStore((s) => s.sessionsByBot["ai-auto-trader"]) ?? IDLE_BOT_LIVE;
   const currentSymbol = useTickStore((s) => s.symbol);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
@@ -40,6 +42,17 @@ export function AutoTraderDrawer({
   const [confirmReal, setConfirmReal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const isActiveSession = ["running", "analyzing", "open_trade", "paused"].includes(live.status);
+
+  useEffect(() => {
+    if (!open || isActiveSession) return;
+    setMarket(currentSymbol || "1HZ100V");
+    setStake(String(defaultStake));
+    setTakeProfit(String(defaultTakeProfit));
+    setStopLoss(String(defaultStopLoss));
+    setError(null);
+  }, [open, isActiveSession, currentSymbol, defaultStake, defaultTakeProfit, defaultStopLoss]);
 
   const ladder = useMemo(() => {
     const base = Math.max(0.35, Number(stake) || 1);
