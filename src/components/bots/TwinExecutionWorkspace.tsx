@@ -24,6 +24,7 @@ import {
   MAX_DERIV_STAKE,
   MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
@@ -135,7 +136,15 @@ export function TwinExecutionWorkspace() {
   const user = useAuthStore((s) => s.user);
   const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
-  const { symbol, spot, pipSize, ticksHistory, wsStatus } = useTickStore();
+  const { symbol, spot, pipSize, ticksHistory, wsStatus } = useTickStore(
+    useShallow((s) => ({
+      symbol: s.symbol,
+      spot: s.spot,
+      pipSize: s.pipSize,
+      ticksHistory: s.ticksHistory,
+      wsStatus: s.wsStatus,
+    }))
+  );
 
   // Workspace Mode & Market
   const [strategyTab, setStrategyTab] = useState<TwinStrategyTab>("straddle");
@@ -250,10 +259,10 @@ export function TwinExecutionWorkspace() {
       : requestedMaxSteps;
 
   useEffect(() => {
-    if (market && symbol !== market) {
+    if (market && useTickStore.getState().symbol !== market) {
       publicMarketSocket.changeSymbol(market);
     }
-  }, [market, symbol]);
+  }, [market]);
 
   useEffect(() => {
     if (autoMatchMult) {

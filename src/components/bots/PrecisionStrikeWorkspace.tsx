@@ -25,6 +25,7 @@ import {
   MAX_DERIV_STAKE,
   MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore } from "@/stores/tickStore";
@@ -170,7 +171,16 @@ export function PrecisionStrikeWorkspace() {
   const user = useAuthStore((s) => s.user);
   const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
-  const { symbol, spot, pipSize, ticksHistory, digitsHistory, wsStatus } = useTickStore();
+  const { symbol, spot, pipSize, ticksHistory, digitsHistory, wsStatus } = useTickStore(
+    useShallow((s) => ({
+      symbol: s.symbol,
+      spot: s.spot,
+      pipSize: s.pipSize,
+      ticksHistory: s.ticksHistory,
+      digitsHistory: s.digitsHistory,
+      wsStatus: s.wsStatus,
+    }))
+  );
 
   // Strategy & Sequence Configuration
   const [strategyId, setStrategyId] = useState<SniperStrategyId>("rf_rotation");
@@ -301,13 +311,18 @@ export function PrecisionStrikeWorkspace() {
     const targetSym =
       activeStrategy.engine === "zigzag"
         ? zigzagMarket
-        : stages[activeStageIdx]?.market !== "RANDOM"
-          ? stages[activeStageIdx]?.market
+        : stages[0]?.market !== "RANDOM"
+          ? stages[0]?.market
           : "1HZ100V";
-    if (targetSym && symbol !== targetSym) {
+    if (targetSym && useTickStore.getState().symbol !== targetSym) {
       publicMarketSocket.changeSymbol(targetSym);
     }
-  }, [activeStrategy.engine, zigzagMarket, stages, activeStageIdx, symbol]);
+  }, [activeStrategy.engine, zigzagMarket]);
+
+  const handleMultiplierChange = useCallback((val: string, isAuto: boolean) => {
+    setAutoMatchMult(isAuto);
+    setMultInput(val);
+  }, []);
 
   const pushLog = useCallback((text: string, tone: PrecisionLogRow["tone"] = "info") => {
     setLogs((prev) => [
@@ -1120,7 +1135,13 @@ export function PrecisionStrikeWorkspace() {
                                 <select
                                   disabled={running}
                                   value={st.market}
-                                  onChange={(e) => updateStage(idx, { market: e.target.value })}
+                                  onChange={(e) => {
+                                    const nextMkt = e.target.value;
+                                    updateStage(idx, { market: nextMkt });
+                                    if (nextMkt !== "RANDOM") {
+                                      publicMarketSocket.changeSymbol(nextMkt);
+                                    }
+                                  }}
                                   className="w-full rounded-lg border px-2 py-1.5 font-semibold outline-none"
                                   style={{
                                     borderColor: "var(--ti-border-strong)",
@@ -1671,10 +1692,7 @@ export function PrecisionStrikeWorkspace() {
                       baseStake={baseStake}
                       profitFactor={profitFactor}
                       multiplierInput={multInput}
-                      onMultiplierChange={(val, isAuto) => {
-                        setAutoMatchMult(isAuto);
-                        setMultInput(val);
-                      }}
+                      onMultiplierChange={handleMultiplierChange}
                       autoMatch={autoMatchMult}
                       maxStepsInput={maxStepsInput}
                       onMaxStepsChange={setMaxStepsInput}

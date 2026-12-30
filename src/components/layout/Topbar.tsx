@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { PlatformAnnouncement } from "@/types/platform";
 import { logoutSession, switchDerivAccount } from "@/services/derivOAuth";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
@@ -33,7 +34,15 @@ interface TopbarProps {
 export function Topbar({ announcements, onConnectClick }: TopbarProps) {
   const { theme, toggleTheme, setMobileMenuOpen } = useUiStore();
   const { user, activeBalance, isSandbox } = useAuthStore();
-  const { symbol, spot, pipSize, lastDigit, wsStatus } = useTickStore();
+  const { symbol, spot, pipSize, lastDigit, wsStatus } = useTickStore(
+    useShallow((s) => ({
+      symbol: s.symbol,
+      spot: s.spot,
+      pipSize: s.pipSize,
+      lastDigit: s.lastDigit,
+      wsStatus: s.wsStatus,
+    }))
+  );
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
   const [alertsOpen, setAlertsOpen] = useState(false);

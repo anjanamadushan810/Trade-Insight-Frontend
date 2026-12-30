@@ -105,9 +105,9 @@ export function computeMaxFeasibleSteps(
   stakesUpToCap: number[];
   totalExposureAtCap: number;
 } {
-  const safeBase = Math.max(0.35, baseStake);
-  const safeFactor = Math.max(0.01, profitFactor);
-  const safeMult = Math.max(1.0, multiplier);
+  const safeBase = Number.isFinite(baseStake) ? Math.max(0.35, baseStake) : 0.35;
+  const safeFactor = Number.isFinite(profitFactor) ? Math.max(0.01, profitFactor) : 0.01;
+  const safeMult = Number.isFinite(multiplier) ? Math.max(1.0, multiplier) : 1.0;
 
   const stakesUpToCap: number[] = [];
   let cumLoss = safeBase;
@@ -155,24 +155,27 @@ export function computeRecoveryLadder(
   finalStepStake: number;
   totalExposure: number;
 } {
+  const safeBase = Number.isFinite(baseStake) ? Math.max(0.35, baseStake) : 0.35;
+  const safeFactor = Number.isFinite(profitFactor) ? Math.max(0.01, profitFactor) : 0.01;
+  const safeMult = Number.isFinite(multiplier) ? Math.max(1.0, multiplier) : 1.0;
   const stakes: number[] = [];
-  let cumLoss = baseStake;
-  let prevStake = baseStake;
+  let cumLoss = safeBase;
+  let prevStake = safeBase;
 
   for (let i = 0; i < stepsCount; i++) {
     const rawNext = useExactCumulative
-      ? Math.ceil(((cumLoss + baseStake * Math.max(0.01, profitFactor)) / Math.max(0.01, profitFactor)) * 100) / 100
-      : Math.round(prevStake * multiplier * 100) / 100;
-    const clamped = Math.min(maxDerivStake, Math.max(baseStake, rawNext));
+      ? Math.ceil(((cumLoss + safeBase * safeFactor) / safeFactor) * 100) / 100
+      : Math.round(prevStake * safeMult * 100) / 100;
+    const clamped = Math.min(maxDerivStake, Math.max(safeBase, rawNext));
     stakes.push(clamped);
     prevStake = clamped;
     cumLoss = Math.round((cumLoss + clamped) * 100) / 100;
   }
 
-  const step1Stake = stakes[0] ?? baseStake;
-  const step1WinProfit = Math.round(step1Stake * profitFactor * 100) / 100;
-  const step1Shortfall = Math.max(0, Math.round((baseStake - step1WinProfit) * 100) / 100);
-  const finalStepStake = stakes[stakes.length - 1] ?? baseStake;
+  const step1Stake = stakes[0] ?? safeBase;
+  const step1WinProfit = Math.round(step1Stake * safeFactor * 100) / 100;
+  const step1Shortfall = Math.max(0, Math.round((safeBase - step1WinProfit) * 100) / 100);
+  const finalStepStake = stakes[stakes.length - 1] ?? safeBase;
 
   return {
     stakes,

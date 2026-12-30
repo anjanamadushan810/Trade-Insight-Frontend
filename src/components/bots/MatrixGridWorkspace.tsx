@@ -142,23 +142,26 @@ export function MatrixGridWorkspace() {
   }, []);
 
   useEffect(() => {
-    const updates: Record<string, Array<"up" | "down">> = {};
-    let changed = false;
+    const newDirs: Record<string, "up" | "down"> = {};
     for (const m of SUPPORTED_MARKETS) {
       const snap = marketSnapshots[m.symbol];
       if (!snap) continue;
       const prev = prevSpotsRef.current[m.symbol];
       if (prev !== undefined && prev !== snap.spot) {
-        const dir: "up" | "down" = snap.spot > prev ? "up" : "down";
-        updates[m.symbol] = [...(tickDirs[m.symbol] ?? []), dir].slice(-6);
-        changed = true;
+        newDirs[m.symbol] = snap.spot > prev ? "up" : "down";
       }
       prevSpotsRef.current[m.symbol] = snap.spot;
     }
-    if (changed) {
-      setTickDirs((prev) => ({ ...prev, ...updates }));
+    if (Object.keys(newDirs).length > 0) {
+      setTickDirs((prev) => {
+        const next = { ...prev };
+        for (const [mkt, dir] of Object.entries(newDirs)) {
+          next[mkt] = [...(prev[mkt] ?? []), dir].slice(-6);
+        }
+        return next;
+      });
     }
-  }, [marketSnapshots, tickDirs]);
+  }, [marketSnapshots]);
 
   const isReal = user?.active_account?.account_type === "real";
   const baseStake = Math.max(0.35, Number(stakePerTrade) || 2);

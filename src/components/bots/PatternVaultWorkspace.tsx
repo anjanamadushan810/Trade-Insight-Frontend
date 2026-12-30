@@ -26,6 +26,7 @@ import {
   MAX_DERIV_STAKE,
   MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore, type TickPoint } from "@/stores/tickStore";
@@ -317,7 +318,17 @@ interface SessionTradeRow {
 
 export function PatternVaultWorkspace() {
   const { symbol, spot, pipSize, lastDigit, digitsHistory, ticksHistory, wsStatus } =
-    useTickStore();
+    useTickStore(
+      useShallow((s) => ({
+        symbol: s.symbol,
+        spot: s.spot,
+        pipSize: s.pipSize,
+        lastDigit: s.lastDigit,
+        digitsHistory: s.digitsHistory,
+        ticksHistory: s.ticksHistory,
+        wsStatus: s.wsStatus,
+      }))
+    );
   const user = useAuthStore((s) => s.user);
   const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
@@ -412,10 +423,10 @@ export function PatternVaultWorkspace() {
   }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
-    if (market && symbol !== market) {
+    if (market && useTickStore.getState().symbol !== market) {
       publicMarketSocket.changeSymbol(market);
     }
-  }, [market, symbol]);
+  }, [market]);
 
   useEffect(() => {
     if (activeBalance !== null && startBalance === null) {

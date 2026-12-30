@@ -28,6 +28,7 @@ import {
   MAX_DERIV_STAKE,
   MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
+import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore } from "@/stores/tickStore";
@@ -100,7 +101,15 @@ interface ActivityLogRow {
 }
 
 export function GrowthEngineWorkspace() {
-  const { symbol, spot, pipSize, ticksHistory, wsStatus } = useTickStore();
+  const { symbol, spot, pipSize, ticksHistory, wsStatus } = useTickStore(
+    useShallow((s) => ({
+      symbol: s.symbol,
+      spot: s.spot,
+      pipSize: s.pipSize,
+      ticksHistory: s.ticksHistory,
+      wsStatus: s.wsStatus,
+    }))
+  );
   const user = useAuthStore((s) => s.user);
   const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
@@ -159,10 +168,10 @@ export function GrowthEngineWorkspace() {
   const isReal = user?.active_account?.account_type === "real";
 
   useEffect(() => {
-    if (symbol !== activeSymbol) {
+    if (useTickStore.getState().symbol !== activeSymbol) {
       publicMarketSocket.changeSymbol(activeSymbol);
     }
-  }, [activeSymbol, symbol]);
+  }, [activeSymbol]);
 
   const baseStake = Math.max(0.35, Number(stakeInput) || 1);
   const tpPerTrade = Math.max(0.01, Number(tpPerTradeInput) || 0.1);
