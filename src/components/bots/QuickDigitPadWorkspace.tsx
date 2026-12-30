@@ -21,6 +21,8 @@ import {
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -182,7 +184,10 @@ export function QuickDigitPadWorkspace() {
       : armedTile?.contractType ?? clickMode;
   const profitFactor = getContractProfitFactor(activeContractForCalc);
   const suggestedMult = getSuggestedMultiplier(profitFactor);
-  const maxSteps = Math.max(1, Math.min(10, Math.round(Number(maxStepsInput) || 4)));
+  const maxSteps = Math.max(
+    1,
+    Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(maxStepsInput) || 4))
+  );
 
   useEffect(() => {
     if (autoMatchMult) {
@@ -520,7 +525,10 @@ export function QuickDigitPadWorkspace() {
           factor
         );
       }
-      stakeToUse = Math.min(500, Math.max(0.35, Math.round(stakeToUse * 100) / 100));
+      stakeToUse = Math.min(
+        MAX_DERIV_STAKE,
+        Math.max(0.35, Math.round(stakeToUse * 100) / 100)
+      );
 
       const key = `${symbol}:${contractType}:${barrier ?? "parity"}`;
       inFlightRef.current = true;
@@ -575,7 +583,7 @@ export function QuickDigitPadWorkspace() {
           } else {
             const multToApply = useExact ? exactMult : customMult;
             nextStake = Math.min(
-              500,
+              MAX_DERIV_STAKE,
               Math.round(stakeToUse * multToApply * 100) / 100
             );
           }
@@ -619,9 +627,8 @@ export function QuickDigitPadWorkspace() {
         addConsoleEntry({
           level: won ? "success" : "warn",
           category: "trades",
-          message: `[Quick Digit Pad] ${shortName} ${contractLabel} -> ${
-            won ? "WON" : "LOST"
-          } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
+          message: `[Quick Digit Pad] ${shortName} ${contractLabel} -> ${won ? "WON" : "LOST"
+            } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
         });
 
         if (nextPnl >= targetProfit) {
@@ -668,8 +675,8 @@ export function QuickDigitPadWorkspace() {
     const pick =
       autoTargetMode === "PARITY"
         ? topRadarPicks.find(
-            (p) => p.contractType === "DIGITEVEN" || p.contractType === "DIGITODD"
-          ) ?? topRadarPicks[0]
+          (p) => p.contractType === "DIGITEVEN" || p.contractType === "DIGITODD"
+        ) ?? topRadarPicks[0]
         : topRadarPicks.find((p) => p.contractType === autoTargetMode) ?? topRadarPicks[0];
     if (!pick) return;
     void executeTileTrade(
@@ -810,11 +817,10 @@ export function QuickDigitPadWorkspace() {
                       key={g.id}
                       type="button"
                       onClick={() => setMarketGroup(g.id)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                        marketGroup === g.id
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${marketGroup === g.id
                           ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
                           : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
-                      }`}
+                        }`}
                     >
                       {g.label}
                     </button>
@@ -823,9 +829,8 @@ export function QuickDigitPadWorkspace() {
 
                 <span className="inline-flex items-center gap-1.5 font-mono-num font-bold">
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      wsConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
-                    }`}
+                    className={`h-2 w-2 rounded-full ${wsConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
+                      }`}
                   />
                   <span className="text-[var(--ti-text-secondary)]">
                     {syncedCount}/{activeMarkets.length} Live
@@ -978,25 +983,22 @@ export function QuickDigitPadWorkspace() {
                         return (
                           <th
                             key={d}
-                            className={`px-1 py-2.5 font-mono-num text-xs transition ${
-                              isColHovered ? "text-[#FF5416] bg-[#FF5416]/10" : ""
-                            }`}
+                            className={`px-1 py-2.5 font-mono-num text-xs transition ${isColHovered ? "text-[#FF5416] bg-[#FF5416]/10" : ""
+                              }`}
                           >
                             {d}
                           </th>
                         );
                       })}
                       <th
-                        className={`px-2 py-2.5 text-xs transition ${
-                          hoverCell?.col === "EVEN" ? "text-cyan-400 bg-cyan-500/10" : "text-cyan-400"
-                        }`}
+                        className={`px-2 py-2.5 text-xs transition ${hoverCell?.col === "EVEN" ? "text-cyan-400 bg-cyan-500/10" : "text-cyan-400"
+                          }`}
                       >
                         EVEN %
                       </th>
                       <th
-                        className={`px-2 py-2.5 text-xs transition ${
-                          hoverCell?.col === "ODD" ? "text-amber-400 bg-amber-500/10" : "text-amber-400"
-                        }`}
+                        className={`px-2 py-2.5 text-xs transition ${hoverCell?.col === "ODD" ? "text-amber-400 bg-amber-500/10" : "text-amber-400"
+                          }`}
                       >
                         ODD %
                       </th>
@@ -1011,9 +1013,8 @@ export function QuickDigitPadWorkspace() {
                       return (
                         <tr
                           key={row.meta.symbol}
-                          className={`transition ${
-                            isRowHovered ? "bg-[var(--ti-bg-elevated)]/60" : ""
-                          }`}
+                          className={`transition ${isRowHovered ? "bg-[var(--ti-bg-elevated)]/60" : ""
+                            }`}
                         >
                           {/* Market Identity + Live Spot & Last Digit */}
                           <td className="px-3 py-2 text-left">
@@ -1086,51 +1087,48 @@ export function QuickDigitPadWorkspace() {
                                   }
                                   title={
                                     isReady
-                                      ? `${
-                                          execTab === "manual" && manualTapBehavior === "arm"
-                                            ? "Select"
-                                            : "Fire"
-                                        } ${row.meta.shortName} · ${
-                                          clickMode === "DIGITDIFF" ? "Differs" : "Matches"
-                                        } ${digit} (${pct}%) @ $${currentStake.toFixed(2)}`
+                                      ? `${execTab === "manual" && manualTapBehavior === "arm"
+                                        ? "Select"
+                                        : "Fire"
+                                      } ${row.meta.shortName} · ${clickMode === "DIGITDIFF" ? "Differs" : "Matches"
+                                      } ${digit} (${pct}%) @ $${currentStake.toFixed(2)}`
                                       : "Loading tick history..."
                                   }
-                                  className={`relative flex h-9 w-full items-center justify-center rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:cursor-wait disabled:opacity-45 ${
-                                    armedTile?.symbol === row.meta.symbol &&
-                                    armedTile.contractType === clickMode &&
-                                    armedTile.barrier === digit
+                                  className={`relative flex h-9 w-full items-center justify-center rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:cursor-wait disabled:opacity-45 ${armedTile?.symbol === row.meta.symbol &&
+                                      armedTile.contractType === clickMode &&
+                                      armedTile.barrier === digit
                                       ? "ring-2 ring-[#FF5416] ring-offset-1 ring-offset-transparent"
                                       : hoverCell?.col === String(digit) && !isBestEdge && !isDangerEdge
                                         ? "border-[#FF5416]/50"
                                         : ""
-                                  }`}
+                                    }`}
                                   style={
                                     isBestEdge
                                       ? {
-                                          borderColor:
-                                            clickMode === "DIGITDIFF"
-                                              ? "var(--ti-profit)"
-                                              : "#FF5416",
-                                          backgroundColor:
-                                            clickMode === "DIGITDIFF"
-                                              ? "var(--ti-profit-soft)"
-                                              : "var(--ti-accent-glow)",
-                                          color:
-                                            clickMode === "DIGITDIFF"
-                                              ? "var(--ti-profit)"
-                                              : "#FF5416",
-                                        }
+                                        borderColor:
+                                          clickMode === "DIGITDIFF"
+                                            ? "var(--ti-profit)"
+                                            : "#FF5416",
+                                        backgroundColor:
+                                          clickMode === "DIGITDIFF"
+                                            ? "var(--ti-profit-soft)"
+                                            : "var(--ti-accent-glow)",
+                                        color:
+                                          clickMode === "DIGITDIFF"
+                                            ? "var(--ti-profit)"
+                                            : "#FF5416",
+                                      }
                                       : isDangerEdge
                                         ? {
-                                            borderColor: "var(--ti-danger)",
-                                            backgroundColor: "var(--ti-danger-soft)",
-                                            color: "var(--ti-danger)",
-                                          }
+                                          borderColor: "var(--ti-danger)",
+                                          backgroundColor: "var(--ti-danger-soft)",
+                                          color: "var(--ti-danger)",
+                                        }
                                         : {
-                                            borderColor: "var(--ti-border-subtle)",
-                                            backgroundColor: "var(--ti-bg-elevated)",
-                                            color: "var(--ti-text-primary)",
-                                          }
+                                          borderColor: "var(--ti-border-subtle)",
+                                          backgroundColor: "var(--ti-bg-elevated)",
+                                          color: "var(--ti-text-primary)",
+                                        }
                                   }
                                 >
                                   {isFiring ? (
@@ -1181,17 +1179,15 @@ export function QuickDigitPadWorkspace() {
                                     row.evenPct !== null ? `Even ${row.evenPct}%` : undefined,
                                 })
                               }
-                              title={`${
-                                execTab === "manual" && manualTapBehavior === "arm"
+                              title={`${execTab === "manual" && manualTapBehavior === "arm"
                                   ? "Select"
                                   : "Fire"
-                              } ${row.meta.shortName} · EVEN (${row.evenPct ?? "--"}%)`}
-                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${
-                                armedTile?.symbol === row.meta.symbol &&
-                                armedTile.contractType === "DIGITEVEN"
+                                } ${row.meta.shortName} · EVEN (${row.evenPct ?? "--"}%)`}
+                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${armedTile?.symbol === row.meta.symbol &&
+                                  armedTile.contractType === "DIGITEVEN"
                                   ? "ring-2 ring-cyan-400"
                                   : ""
-                              }`}
+                                }`}
                               style={{
                                 borderColor:
                                   row.evenPct !== null && row.evenPct >= 56
@@ -1239,17 +1235,15 @@ export function QuickDigitPadWorkspace() {
                                     row.oddPct !== null ? `Odd ${row.oddPct}%` : undefined,
                                 })
                               }
-                              title={`${
-                                execTab === "manual" && manualTapBehavior === "arm"
+                              title={`${execTab === "manual" && manualTapBehavior === "arm"
                                   ? "Select"
                                   : "Fire"
-                              } ${row.meta.shortName} · ODD (${row.oddPct ?? "--"}%)`}
-                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${
-                                armedTile?.symbol === row.meta.symbol &&
-                                armedTile.contractType === "DIGITODD"
+                                } ${row.meta.shortName} · ODD (${row.oddPct ?? "--"}%)`}
+                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${armedTile?.symbol === row.meta.symbol &&
+                                  armedTile.contractType === "DIGITODD"
                                   ? "ring-2 ring-amber-400"
                                   : ""
-                              }`}
+                                }`}
                               style={{
                                 borderColor:
                                   row.oddPct !== null && row.oddPct >= 56
@@ -1327,11 +1321,10 @@ export function QuickDigitPadWorkspace() {
                     type="button"
                     disabled={autoSniping}
                     onClick={() => setExecTab("manual")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${
-                      execTab === "manual"
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${execTab === "manual"
                         ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
                         : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                    }`}
+                      }`}
                   >
                     <Hand className="h-3.5 w-3.5" />
                     <span>Manual Mode</span>
@@ -1339,11 +1332,10 @@ export function QuickDigitPadWorkspace() {
                   <button
                     type="button"
                     onClick={() => setExecTab("auto")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer ${
-                      execTab === "auto"
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer ${execTab === "auto"
                         ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
                         : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                    }`}
+                      }`}
                   >
                     <Zap className="h-3.5 w-3.5" />
                     <span>Auto Bot</span>
@@ -1374,11 +1366,10 @@ export function QuickDigitPadWorkspace() {
                             key={m.id}
                             type="button"
                             onClick={() => setClickMode(m.id)}
-                            className={`rounded-lg py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                              clickMode === m.id
+                            className={`rounded-lg py-1.5 text-xs font-extrabold transition cursor-pointer ${clickMode === m.id
                                 ? "bg-[var(--ti-bg-surface)] text-[var(--ti-accent-primary)] shadow-sm"
                                 : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                            }`}
+                              }`}
                           >
                             {m.label}
                           </button>
@@ -1401,22 +1392,20 @@ export function QuickDigitPadWorkspace() {
                         <button
                           type="button"
                           onClick={() => setManualTapBehavior("instant")}
-                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                            manualTapBehavior === "instant"
+                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${manualTapBehavior === "instant"
                               ? "bg-[var(--ti-accent-primary)] text-white"
                               : "text-[var(--ti-text-secondary)]"
-                          }`}
+                            }`}
                         >
                           Instant 1-Tap Buy
                         </button>
                         <button
                           type="button"
                           onClick={() => setManualTapBehavior("arm")}
-                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                            manualTapBehavior === "arm"
+                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${manualTapBehavior === "arm"
                               ? "bg-[var(--ti-accent-primary)] text-white"
                               : "text-[var(--ti-text-secondary)]"
-                          }`}
+                            }`}
                         >
                           Select &amp; Confirm Buy
                         </button>
@@ -1451,11 +1440,10 @@ export function QuickDigitPadWorkspace() {
                               setAutoTargetMode(opt.id);
                               if (opt.id !== "PARITY") setClickMode(opt.id);
                             }}
-                            className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
-                              autoTargetMode === opt.id
+                            className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${autoTargetMode === opt.id
                                 ? "bg-[var(--ti-bg-surface)] text-[var(--ti-accent-primary)] shadow-sm"
                                 : "text-[var(--ti-text-secondary)]"
-                            }`}
+                              }`}
                           >
                             {opt.label}
                           </button>
@@ -1484,11 +1472,10 @@ export function QuickDigitPadWorkspace() {
                             type="button"
                             disabled={autoSniping}
                             onClick={() => setAutoIntervalMs(sp.ms)}
-                            className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
-                              autoIntervalMs === sp.ms
+                            className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${autoIntervalMs === sp.ms
                                 ? "bg-[var(--ti-accent-primary)] text-white"
                                 : "text-[var(--ti-text-secondary)]"
-                            }`}
+                              }`}
                           >
                             {sp.label}
                           </button>
@@ -1566,11 +1553,10 @@ export function QuickDigitPadWorkspace() {
                           key={win}
                           type="button"
                           onClick={() => setSampleWindow(win)}
-                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
-                            sampleWindow === win
+                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${sampleWindow === win
                               ? "bg-[var(--ti-accent-primary)] text-white"
                               : "text-[var(--ti-text-secondary)]"
-                          }`}
+                            }`}
                         >
                           {win}T
                         </button>
@@ -1594,11 +1580,10 @@ export function QuickDigitPadWorkspace() {
                           key={d}
                           type="button"
                           onClick={() => setDurationTicks(d)}
-                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
-                            durationTicks === d
+                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${durationTicks === d
                               ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
                               : "text-[var(--ti-text-muted)]"
-                          }`}
+                            }`}
                         >
                           {d}T
                         </button>
@@ -1664,15 +1649,15 @@ export function QuickDigitPadWorkspace() {
                       style={
                         strategy === opt.id
                           ? {
-                              borderColor: "#FF5416",
-                              backgroundColor: "var(--ti-accent-glow)",
-                              color: "var(--ti-accent-primary)",
-                            }
+                            borderColor: "#FF5416",
+                            backgroundColor: "var(--ti-accent-glow)",
+                            color: "var(--ti-accent-primary)",
+                          }
                           : {
-                              borderColor: "var(--ti-border-subtle)",
-                              backgroundColor: "var(--ti-bg-elevated)",
-                              color: "var(--ti-text-secondary)",
-                            }
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-elevated)",
+                            color: "var(--ti-text-secondary)",
+                          }
                       }
                     >
                       {opt.label}
@@ -1732,15 +1717,14 @@ export function QuickDigitPadWorkspace() {
                       </span>
                       <span className="font-mono-num font-extrabold text-[var(--ti-accent-primary)]">
                         {armedTile
-                          ? `${armedTile.shortName} · ${
-                              armedTile.contractType === "DIGITDIFF"
-                                ? `Differs ${armedTile.barrier}`
-                                : armedTile.contractType === "DIGITMATCH"
-                                  ? `Matches ${armedTile.barrier}`
-                                  : armedTile.contractType === "DIGITEVEN"
-                                    ? "EVEN"
-                                    : "ODD"
-                            }${armedTile.metricText ? ` (${armedTile.metricText})` : ""}`
+                          ? `${armedTile.shortName} · ${armedTile.contractType === "DIGITDIFF"
+                            ? `Differs ${armedTile.barrier}`
+                            : armedTile.contractType === "DIGITMATCH"
+                              ? `Matches ${armedTile.barrier}`
+                              : armedTile.contractType === "DIGITEVEN"
+                                ? "EVEN"
+                                : "ODD"
+                          }${armedTile.metricText ? ` (${armedTile.metricText})` : ""}`
                           : topRadarPicks[0]
                             ? `${topRadarPicks[0].label} (${topRadarPicks[0].metricText})`
                             : "Tap any cell above"}
@@ -1755,12 +1739,12 @@ export function QuickDigitPadWorkspace() {
                           armedTile ??
                           (topRadarPicks[0]
                             ? {
-                                symbol: topRadarPicks[0].symbol,
-                                shortName: topRadarPicks[0].shortName,
-                                contractType: topRadarPicks[0].contractType,
-                                barrier: topRadarPicks[0].barrier,
-                                metricText: topRadarPicks[0].metricText,
-                              }
+                              symbol: topRadarPicks[0].symbol,
+                              shortName: topRadarPicks[0].shortName,
+                              contractType: topRadarPicks[0].contractType,
+                              barrier: topRadarPicks[0].barrier,
+                              metricText: topRadarPicks[0].metricText,
+                            }
                             : null);
                         if (!target) return;
                         void executeTileTrade(
@@ -1792,11 +1776,10 @@ export function QuickDigitPadWorkspace() {
                       if (haltReason) return;
                       setAutoSniping((prev) => !prev);
                     }}
-                    className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${
-                      autoSniping
+                    className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${autoSniping
                         ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
                         : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-[0_10px_24px_-8px_rgba(255,84,22,0.55)] hover:brightness-110"
-                    }`}
+                      }`}
                   >
                     {autoSniping ? (
                       <>
@@ -1842,22 +1825,20 @@ export function QuickDigitPadWorkspace() {
                     <button
                       type="button"
                       onClick={() => setRightTab("activity")}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                        rightTab === "activity"
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${rightTab === "activity"
                           ? "bg-[var(--ti-accent-primary)] text-white"
                           : "text-[var(--ti-text-secondary)]"
-                      }`}
+                        }`}
                     >
                       Activity Log
                     </button>
                     <button
                       type="button"
                       onClick={() => setRightTab("trades")}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                        rightTab === "trades"
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${rightTab === "trades"
                           ? "bg-[var(--ti-accent-primary)] text-white"
                           : "text-[var(--ti-text-secondary)]"
-                      }`}
+                        }`}
                     >
                       Quick Snipes ({recentTrades.length})
                     </button>

@@ -22,6 +22,8 @@ import {
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -384,7 +386,10 @@ export function PatternVaultWorkspace() {
   const multiplier = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
   const useExactCumulative =
     recoveryMode === "martingale" && multiplier >= suggestedMult - 0.05;
-  const maxSteps = Math.max(1, Math.min(10, Math.round(Number(stepsInput) || 6)));
+  const maxSteps = Math.max(
+    1,
+    Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(stepsInput) || 6))
+  );
 
   useEffect(() => {
     if (autoMatchMult) {
@@ -513,7 +518,7 @@ export function PatternVaultWorkspace() {
           nextStake = computeNextCumulativeRecoveryStake(baseStake, nextCumLoss, profitFactor);
         } else {
           nextStake = Math.min(
-            500,
+            MAX_DERIV_STAKE,
             Math.round(baseStake * Math.pow(multiplier, nextStep) * 100) / 100
           );
         }

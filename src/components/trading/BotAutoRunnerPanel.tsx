@@ -18,7 +18,11 @@ import {
   stopAiAutoTrader,
   type ContractKind,
 } from "@/services/botApi";
-import { getContractProfitFactor, getSuggestedMultiplier } from "@/lib/recoveryMath";
+import {
+  getContractProfitFactor,
+  getSuggestedMultiplier,
+  MAX_RECOVERY_STEPS_UI,
+} from "@/lib/recoveryMath";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
 import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
@@ -196,7 +200,10 @@ export function BotAutoRunnerPanel({
         duration: parsedDur,
         duration_unit: durationUnit,
         multiplier: strategy === "fixed" ? 1.1 : Math.max(1.0, Math.min(50, parsedMult || suggestedMult)),
-        max_steps: strategy === "fixed" ? 1 : Math.max(1, Math.min(10, parsedSteps || 5)),
+        max_steps:
+          strategy === "fixed"
+            ? 1
+            : Math.max(1, Math.min(MAX_RECOVERY_STEPS_UI, Math.round(parsedSteps || 5))),
         barrier: needsBarrier ? String(activeBarrier) : undefined,
         confirm_real: isReal ? confirmReal : false,
       });

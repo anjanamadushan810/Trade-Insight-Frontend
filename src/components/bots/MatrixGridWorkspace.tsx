@@ -288,7 +288,7 @@ export function MatrixGridWorkspace() {
         const tr = marketTracks[mkt];
         const legStake =
           cycleRecovery && tr && !tr.wonInCycle && tr.cumLoss > 0
-            ? Math.min(500, Math.max(0.35, tr.nextStake))
+            ? Math.min(5000, Math.max(0.35, tr.nextStake))
             : stakeVal;
         return {
           market: mkt,
@@ -346,7 +346,7 @@ export function MatrixGridWorkspace() {
             cumLoss: nextCumLoss,
             wonInCycle: false,
             nextStake: cycleRecovery
-              ? Math.min(500, Math.max(stakeVal, exactRecovery))
+              ? Math.min(5000, Math.max(stakeVal, exactRecovery))
               : stakeVal,
           };
         }

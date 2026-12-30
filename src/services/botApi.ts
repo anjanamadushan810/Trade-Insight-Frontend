@@ -4,6 +4,7 @@ import {
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
 } from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { getBotDisplayName, useBotStore, type TradeLogItem } from "@/stores/botStore";
@@ -361,7 +362,7 @@ function startLocalSandboxBotLoop(
       currentStake = computeNextCumulativeRecoveryStake(payload.stake, cumLoss, profitFactor);
     } else {
       currentStake = Math.min(
-        500,
+        MAX_DERIV_STAKE,
         Math.round(payload.stake * Math.pow(payload.multiplier, step) * 100) / 100
       );
     }
@@ -434,6 +435,7 @@ export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSe
   const sanitizedPayload: BotStartPayload = {
     ...payload,
     multiplier: Math.min(5, Math.max(1.1, payload.multiplier)),
+    max_steps: Math.min(10, Math.max(1, Math.round(payload.max_steps))),
   };
 
   const session = await apiFetch<BotSessionResponse>("/api/v1/bots/start", {

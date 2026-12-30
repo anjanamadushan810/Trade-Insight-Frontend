@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  ShieldAlert,
   Sparkles,
   Square,
   TrendingUp,
@@ -19,9 +20,12 @@ import {
 import { executeInstantTrade } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import {
+  computeMaxFeasibleSteps,
   computeNextCumulativeRecoveryStake,
   computeRecoveryLadder,
   getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -198,9 +202,21 @@ export function GrowthEngineWorkspace() {
   const useExactCumulative = autoMatchMult || activeRecoveryMult >= recommendedMult - 0.05;
   const isUnderCovered =
     lossAction === "recovery" && activeRecoveryMult < recommendedMult - 0.05;
+  const safeMaxSteps = Math.max(1, Math.min(MAX_RECOVERY_STEPS_UI, Math.round(maxConsecLosses || 4)));
   const step1CustomStake = Math.round(baseStake * activeRecoveryMult * 100) / 100;
   const step1CustomProfit = Math.round(step1CustomStake * exactProfitFactor * 100) / 100;
   const step1Shortfall = Math.max(0, Math.round((baseStake - step1CustomProfit) * 100) / 100);
+  const accuFeasibility = useMemo(
+    () =>
+      computeMaxFeasibleSteps(
+        baseStake,
+        activeRecoveryMult,
+        exactProfitFactor,
+        useExactCumulative,
+        MAX_DERIV_STAKE
+      ),
+    [baseStake, activeRecoveryMult, exactProfitFactor, useExactCumulative]
+  );
   const accuLadder = useMemo(
     () =>
       computeRecoveryLadder(
@@ -208,9 +224,10 @@ export function GrowthEngineWorkspace() {
         activeRecoveryMult,
         exactProfitFactor,
         useExactCumulative,
-        Math.min(3, maxConsecLosses)
+        safeMaxSteps,
+        MAX_DERIV_STAKE
       ),
-    [baseStake, activeRecoveryMult, exactProfitFactor, useExactCumulative, maxConsecLosses]
+    [baseStake, activeRecoveryMult, exactProfitFactor, useExactCumulative, safeMaxSteps]
   );
 
   // Live Accumulator Barrier Calibration & Breach Streak Analytics from Real Ticks
@@ -401,7 +418,7 @@ export function GrowthEngineWorkspace() {
     }
 
     const stakeToUse = isAuto
-      ? Math.min(500, Math.max(0.35, autoStateRef.current.currentStake))
+      ? Math.min(MAX_DERIV_STAKE, Math.max(0.35, autoStateRef.current.currentStake))
       : baseStake;
     const expectedFactor = Math.max(0.03, Math.round(((targetPayout - baseStake) / baseStake) * 1000) / 1000);
     const expectedWinProb = Math.min(0.98, Math.max(0.05, analytics.winChancePct / 100));
@@ -445,7 +462,7 @@ export function GrowthEngineWorkspace() {
             );
           } else {
             autoStateRef.current.currentStake = Math.min(
-              500,
+              MAX_DERIV_STAKE,
               Math.round(autoStateRef.current.currentStake * activeRecoveryMult * 100) / 100
             );
           }
@@ -1138,36 +1155,52 @@ export function GrowthEngineWorkspace() {
                                   />
                                 </div>
                                 <div>
-                                  <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                                    Stop After
-                                  </label>
-                                  <select
+                                  <div className="mb-1 flex items-center justify-between gap-1">
+                                    <label className="text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                                      Max Steps
+                                    </label>
+                                    <button
+                                      type="button"
+                                      disabled={autoRunning}
+                                      onClick={() => setMaxConsecLosses(accuFeasibility.maxFeasibleSteps)}
+                                      title={`Deriv $${MAX_DERIV_STAKE.toLocaleString()} max stake fits up to ${accuFeasibility.maxFeasibleSteps} steps from $${baseStake.toFixed(2)}`}
+                                      className="font-mono-num text-[9.5px] font-extrabold text-[var(--ti-accent-primary)] hover:underline cursor-pointer disabled:opacity-50"
+                                    >
+                                      $5k Max: {accuFeasibility.maxFeasibleSteps}st
+                                    </button>
+                                  </div>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={MAX_RECOVERY_STEPS_UI}
                                     disabled={autoRunning}
                                     value={maxConsecLosses}
-                                    onChange={(e) => setMaxConsecLosses(Number(e.target.value))}
-                                    className="w-full rounded-xl border px-2.5 py-1.5 font-bold outline-none"
+                                    onChange={(e) => {
+                                      const val = Math.max(
+                                        1,
+                                        Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(e.target.value) || 1))
+                                      );
+                                      setMaxConsecLosses(val);
+                                    }}
+                                    className="font-mono-num w-full rounded-xl border px-3 py-1.5 font-bold outline-none focus:border-[#FF5416] disabled:opacity-60"
                                     style={{
-                                      borderColor: "var(--ti-border-strong)",
+                                      borderColor:
+                                        safeMaxSteps > accuFeasibility.maxFeasibleSteps || safeMaxSteps > 10
+                                          ? "var(--ti-warning)"
+                                          : "var(--ti-border-strong)",
                                       backgroundColor: "var(--ti-bg-surface)",
                                     }}
-                                  >
-                                    <option value={2}>2 losses</option>
-                                    <option value={3}>3 losses</option>
-                                    <option value={4}>4 losses</option>
-                                    <option value={5}>5 losses</option>
-                                    <option value={6}>6 losses</option>
-                                    <option value={8}>8 losses</option>
-                                  </select>
+                                  />
                                 </div>
                               </div>
 
                               <div className="space-y-1">
                                 <div className="font-mono-num text-[10.5px] text-[var(--ti-text-muted)]">
-                                  Loss 1 recovery stake:{" "}
+                                  Loss 1 stake:{" "}
                                   <strong className="text-[var(--ti-text-primary)]">
                                     ${step1CustomStake.toFixed(2)}
                                   </strong>{" "}
-                                  &rarr; Win returns{" "}
+                                  &rarr;{" "}
                                   <strong
                                     style={{
                                       color: isUnderCovered ? "var(--ti-warning)" : "var(--ti-profit)",
@@ -1175,14 +1208,86 @@ export function GrowthEngineWorkspace() {
                                   >
                                     +${step1CustomProfit.toFixed(2)}
                                   </strong>{" "}
-                                  vs -${baseStake.toFixed(2)} loss
+                                  &middot; {safeMaxSteps}-step risk:{" "}
+                                  <strong className="text-[var(--ti-text-primary)]">
+                                    ${accuLadder.totalExposure.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                  </strong>
                                 </div>
                                 <div className="font-mono-num text-[10px] font-bold text-[#FF5416]">
                                   Ladder ({useExactCumulative ? "Cumulative Cover" : "Custom ×"}): Base $
                                   {baseStake.toFixed(2)} &rarr;{" "}
-                                  {accuLadder.stakes.map((s, idx) => `L${idx + 1}: $${s.toFixed(2)}`).join(" → ")}
+                                  {accuLadder.stakes
+                                    .slice(0, 3)
+                                    .map((s, idx) => `L${idx + 1}: $${s.toFixed(2)}`)
+                                    .join(" → ")}
+                                  {accuLadder.stakes.length > 4
+                                    ? ` → ... → L${accuLadder.stakes.length}: $${accuLadder.finalStepStake.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                                    : accuLadder.stakes.length === 4
+                                      ? ` → L4: $${accuLadder.stakes[3].toFixed(2)}`
+                                      : ""}
                                 </div>
                               </div>
+
+                              {/* High Depth Alert (> 10 Steps) */}
+                              {safeMaxSteps > 10 && (
+                                <div
+                                  role="alert"
+                                  className="flex items-start gap-2 rounded-xl border p-2.5 text-[11px]"
+                                  style={{
+                                    borderColor: "var(--ti-warning)",
+                                    backgroundColor: "var(--ti-warning-soft)",
+                                    color: "var(--ti-warning)",
+                                  }}
+                                >
+                                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                                  <div className="leading-snug">
+                                    <strong>High Depth Alert (&gt;10 Steps):</strong> {safeMaxSteps}{" "}
+                                    recovery steps exposes up to{" "}
+                                    <span className="font-mono-num font-bold">
+                                      ${accuLadder.totalExposure.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                    </span>{" "}
+                                    total balance. Verify your Stop-Loss.
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Deriv $5,000 Max Stake Ceiling Warning */}
+                              {safeMaxSteps > accuFeasibility.maxFeasibleSteps && (
+                                <div
+                                  role="alert"
+                                  className="rounded-xl border p-2.5 text-[11px] space-y-2"
+                                  style={{
+                                    borderColor: "var(--ti-danger)",
+                                    backgroundColor: "var(--ti-danger-soft)",
+                                    color: "var(--ti-danger)",
+                                  }}
+                                >
+                                  <div className="flex items-start gap-2">
+                                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                                    <div className="leading-snug">
+                                      <strong>
+                                        Deriv $5,000 Ceiling at Step {accuFeasibility.maxFeasibleSteps}:
+                                      </strong>{" "}
+                                      From Base ${baseStake.toFixed(2)}, Step{" "}
+                                      {accuFeasibility.maxFeasibleSteps + 1} needs{" "}
+                                      <span className="font-mono-num font-bold">
+                                        ${(accuFeasibility.firstExceedingStake ?? 5000).toLocaleString()}
+                                      </span>{" "}
+                                      (&gt; $5,000 max stake).
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end">
+                                    <button
+                                      type="button"
+                                      disabled={autoRunning}
+                                      onClick={() => setMaxConsecLosses(accuFeasibility.maxFeasibleSteps)}
+                                      className="rounded-lg bg-[#FF5416] px-2.5 py-1 text-[10px] font-extrabold text-white cursor-pointer disabled:opacity-50"
+                                    >
+                                      Set Max {accuFeasibility.maxFeasibleSteps} Steps
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
 
                                 {/* Lightweight Warning Pop-up when Multiplier < Exact Coverage */}
                                 {isUnderCovered && !warnDismissed && (

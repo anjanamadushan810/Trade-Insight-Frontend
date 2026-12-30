@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Clock, Loader2, Play, ShieldCheck, X } from "lucide-react";
 import { startAiAutoTrader } from "@/services/botApi";
-import { getContractProfitFactor, getSuggestedMultiplier } from "@/lib/recoveryMath";
+import {
+  getContractProfitFactor,
+  getSuggestedMultiplier,
+  MAX_RECOVERY_STEPS_UI,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -106,7 +110,10 @@ export function AutoTraderDrawer({
         duration: parsedDur,
         duration_unit: durationUnit,
         multiplier: strategy === "fixed" ? 1.1 : Math.max(1.0, Math.min(50, parsedMult || suggestedMult)),
-        max_steps: parsedSteps,
+        max_steps:
+          strategy === "fixed"
+            ? 1
+            : Math.max(1, Math.min(MAX_RECOVERY_STEPS_UI, Math.round(parsedSteps || 5))),
         confirm_real: isReal ? confirmReal : false,
       });
       addConsoleEntry({

@@ -1,5 +1,8 @@
 import type { ContractKind } from "@/services/botApi";
 
+export const MAX_DERIV_STAKE = 5000;
+export const MAX_RECOVERY_STEPS_UI = 20;
+
 const OVER_FACTORS: Record<number, number> = {
   0: 0.07,
   1: 0.22,
@@ -71,50 +74,112 @@ export function getSuggestedMultiplier(profitFactor: number): number {
 }
 
 /**
- * Exact cumulative break-even + target base profit stake after consecutive losses.
+ * Exact cumulative break-even + target base profit stake after consecutive losses,
+ * capped at Deriv's $5,000 per-trade ceiling.
  */
 export function computeNextCumulativeRecoveryStake(
   baseStake: number,
   cumLoss: number,
-  profitFactor: number
+  profitFactor: number,
+  maxStake = MAX_DERIV_STAKE
 ): number {
   const safe = Math.max(0.01, profitFactor);
   const targetBaseProfit = baseStake * safe;
   const exactNext = Math.ceil(((cumLoss + targetBaseProfit) / safe) * 100) / 100;
-  return Math.min(500, Math.max(baseStake, exactNext));
+  return Math.min(maxStake, Math.max(baseStake, exactNext));
 }
 
 /**
- * Computes L1..LN preview stakes plus 1st-loss recovery win return & shortfall.
+ * Computes how many Martingale recovery steps fit inside Deriv's max stake ($5,000)
+ * given the base stake, multiplier/mode, and contract payout factor.
+ */
+export function computeMaxFeasibleSteps(
+  baseStake: number,
+  multiplier: number,
+  profitFactor: number,
+  useExactCumulative: boolean,
+  maxDerivStake = MAX_DERIV_STAKE
+): {
+  maxFeasibleSteps: number;
+  firstExceedingStake: number | null;
+  stakesUpToCap: number[];
+  totalExposureAtCap: number;
+} {
+  const safeBase = Math.max(0.35, baseStake);
+  const safeFactor = Math.max(0.01, profitFactor);
+  const safeMult = Math.max(1.0, multiplier);
+
+  const stakesUpToCap: number[] = [];
+  let cumLoss = safeBase;
+  let prevStake = safeBase;
+  let firstExceedingStake: number | null = null;
+
+  for (let i = 0; i < 25; i++) {
+    const rawNext = useExactCumulative
+      ? Math.ceil(((cumLoss + safeBase * safeFactor) / safeFactor) * 100) / 100
+      : Math.round(prevStake * safeMult * 100) / 100;
+
+    if (rawNext > maxDerivStake) {
+      firstExceedingStake = rawNext;
+      break;
+    }
+
+    stakesUpToCap.push(rawNext);
+    prevStake = rawNext;
+    cumLoss = Math.round((cumLoss + rawNext) * 100) / 100;
+  }
+
+  return {
+    maxFeasibleSteps: stakesUpToCap.length,
+    firstExceedingStake,
+    stakesUpToCap,
+    totalExposureAtCap: cumLoss,
+  };
+}
+
+/**
+ * Computes recovery ladder up to stepsCount, cumulative exposure, and 1st-loss coverage stats.
  */
 export function computeRecoveryLadder(
   baseStake: number,
   multiplier: number,
   profitFactor: number,
   useExactCumulative: boolean,
-  stepsCount = 3
+  stepsCount = 3,
+  maxDerivStake = MAX_DERIV_STAKE
 ): {
   stakes: number[];
   step1Stake: number;
   step1WinProfit: number;
   step1Shortfall: number;
+  finalStepStake: number;
+  totalExposure: number;
 } {
   const stakes: number[] = [];
   let cumLoss = baseStake;
   let prevStake = baseStake;
 
   for (let i = 0; i < stepsCount; i++) {
-    const nextStake = useExactCumulative
-      ? computeNextCumulativeRecoveryStake(baseStake, cumLoss, profitFactor)
-      : Math.min(500, Math.round(prevStake * multiplier * 100) / 100);
-    stakes.push(nextStake);
-    prevStake = nextStake;
-    cumLoss = Math.round((cumLoss + nextStake) * 100) / 100;
+    const rawNext = useExactCumulative
+      ? Math.ceil(((cumLoss + baseStake * Math.max(0.01, profitFactor)) / Math.max(0.01, profitFactor)) * 100) / 100
+      : Math.round(prevStake * multiplier * 100) / 100;
+    const clamped = Math.min(maxDerivStake, Math.max(baseStake, rawNext));
+    stakes.push(clamped);
+    prevStake = clamped;
+    cumLoss = Math.round((cumLoss + clamped) * 100) / 100;
   }
 
   const step1Stake = stakes[0] ?? baseStake;
   const step1WinProfit = Math.round(step1Stake * profitFactor * 100) / 100;
   const step1Shortfall = Math.max(0, Math.round((baseStake - step1WinProfit) * 100) / 100);
+  const finalStepStake = stakes[stakes.length - 1] ?? baseStake;
 
-  return { stakes, step1Stake, step1WinProfit, step1Shortfall };
+  return {
+    stakes,
+    step1Stake,
+    step1WinProfit,
+    step1Shortfall,
+    finalStepStake,
+    totalExposure: cumLoss,
+  };
 }

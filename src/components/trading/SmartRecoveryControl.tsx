@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Sparkles, TrendingUp } from "lucide-react";
-import { computeRecoveryLadder, getSuggestedMultiplier } from "@/lib/recoveryMath";
+import { AlertTriangle, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
+import {
+  computeMaxFeasibleSteps,
+  computeRecoveryLadder,
+  getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
+} from "@/lib/recoveryMath";
 
 interface SmartRecoveryControlProps {
   strategy: "fixed" | "martingale" | "anti_martingale";
@@ -33,27 +39,44 @@ export function SmartRecoveryControl({
 
   const suggested = getSuggestedMultiplier(profitFactor);
   const activeMult = Math.max(1.0, Math.min(50, Number(multiplierInput) || suggested));
-  const capSteps = Math.max(1, Math.min(10, Math.round(Number(maxStepsInput) || 5)));
+  const capSteps = Math.max(
+    1,
+    Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(maxStepsInput) || 5))
+  );
 
   const isMartingale = strategy === "martingale";
   const isUnderCovered = isMartingale && activeMult < suggested - 0.05;
   const useExact = isMartingale && (autoMatch || activeMult >= suggested - 0.05);
+
+  const feasibility = computeMaxFeasibleSteps(
+    baseStake,
+    activeMult,
+    profitFactor,
+    useExact,
+    MAX_DERIV_STAKE
+  );
 
   const ladder = computeRecoveryLadder(
     baseStake,
     activeMult,
     profitFactor,
     useExact,
-    Math.min(3, capSteps)
+    capSteps,
+    MAX_DERIV_STAKE
   );
 
   const payoutPct = Math.round(profitFactor * 1000) / 10;
+  const exceedsDerivCap = isMartingale && capSteps > feasibility.maxFeasibleSteps;
+  const isHighStepDepth = capSteps > 10;
 
   return (
     <div
       className="space-y-2.5 rounded-xl border p-3"
       style={{
-        borderColor: isUnderCovered ? "var(--ti-warning)" : "var(--ti-border-subtle)",
+        borderColor:
+          exceedsDerivCap || isUnderCovered || isHighStepDepth
+            ? "var(--ti-warning)"
+            : "var(--ti-border-subtle)",
         backgroundColor: "var(--ti-bg-surface)",
       }}
     >
@@ -116,28 +139,44 @@ export function SmartRecoveryControl({
         </div>
 
         <div>
-          <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-            Max Recovery Steps
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-1">
+            <label className="text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+              Max Recovery Steps
+            </label>
+            {isMartingale && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onMaxStepsChange(String(feasibility.maxFeasibleSteps))}
+                title={`Deriv $${MAX_DERIV_STAKE.toLocaleString()} max stake fits up to ${feasibility.maxFeasibleSteps} steps from $${baseStake.toFixed(2)}`}
+                className="font-mono-num text-[9.5px] font-extrabold text-[var(--ti-accent-primary)] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                $5k Max: {feasibility.maxFeasibleSteps}st
+              </button>
+            )}
+          </div>
           <input
             type="number"
             min="1"
-            max="10"
+            max={MAX_RECOVERY_STEPS_UI}
             disabled={disabled}
             value={maxStepsInput}
             onChange={(e) => onMaxStepsChange(e.target.value)}
             className="font-mono-num w-full rounded-xl border px-3 py-1.5 text-xs font-bold outline-none focus:border-[#FF5416] disabled:opacity-50"
             style={{
-              borderColor: "var(--ti-border-strong)",
+              borderColor:
+                exceedsDerivCap || isHighStepDepth
+                  ? "var(--ti-warning)"
+                  : "var(--ti-border-strong)",
               backgroundColor: "var(--ti-bg-elevated)",
             }}
           />
         </div>
       </div>
 
-      {/* 3-Step Recovery Ladder Preview */}
+      {/* Recovery Ladder Preview (with Final Step & Total Drawdown Risk) */}
       <div
-        className="rounded-lg border px-2.5 py-2 text-[10.5px]"
+        className="rounded-lg border px-2.5 py-2 text-[10.5px] space-y-1"
         style={{
           borderColor: "var(--ti-border-subtle)",
           backgroundColor: "var(--ti-bg-elevated)",
@@ -150,21 +189,86 @@ export function SmartRecoveryControl({
           </span>
           {isMartingale && (
             <span className="font-mono-num text-[10px] text-[var(--ti-text-muted)]">
-              L1 win:{" "}
-              <strong
-                style={{ color: isUnderCovered ? "var(--ti-warning)" : "var(--ti-profit)" }}
-              >
-                +${ladder.step1WinProfit.toFixed(2)}
-              </strong>{" "}
-              vs -${baseStake.toFixed(2)}
+              Max {capSteps}-step risk:{" "}
+              <strong className="text-[var(--ti-text-primary)]">
+                ${ladder.totalExposure.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </strong>
             </span>
           )}
         </div>
-        <div className="font-mono-num mt-1 font-bold text-[#FF5416]">
+        <div className="font-mono-num font-bold text-[#FF5416]">
           Base ${baseStake.toFixed(2)} &rarr;{" "}
-          {ladder.stakes.map((s, idx) => `L${idx + 1}: $${s.toFixed(2)}`).join(" → ")}
+          {ladder.stakes
+            .slice(0, 3)
+            .map((s, idx) => `L${idx + 1}: $${s.toFixed(2)}`)
+            .join(" → ")}
+          {ladder.stakes.length > 4
+            ? ` → ... → L${ladder.stakes.length}: $${ladder.finalStepStake.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : ladder.stakes.length === 4
+              ? ` → L4: $${ladder.stakes[3].toFixed(2)}`
+              : ""}
         </div>
       </div>
+
+      {/* High Recovery Depth Warning (> 10 Steps) */}
+      {isHighStepDepth && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border p-2.5 text-[11px]"
+          style={{
+            borderColor: "var(--ti-warning)",
+            backgroundColor: "var(--ti-warning-soft)",
+            color: "var(--ti-warning)",
+          }}
+        >
+          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+          <div className="leading-snug">
+            <strong>High Depth Alert (&gt;10 Steps):</strong> Setting{" "}
+            <span className="font-mono-num font-bold">{capSteps} recovery steps</span> exposes up
+            to{" "}
+            <span className="font-mono-num font-bold">
+              ${ladder.totalExposure.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            </span>{" "}
+            total balance if hit in a row. Check your Stop-Loss carefully.
+          </div>
+        </div>
+      )}
+
+      {/* Deriv $5,000 Max Stake Ceiling Warning */}
+      {exceedsDerivCap && (
+        <div
+          role="alert"
+          className="rounded-xl border p-2.5 text-[11px] space-y-2"
+          style={{
+            borderColor: "var(--ti-danger)",
+            backgroundColor: "var(--ti-danger-soft)",
+            color: "var(--ti-danger)",
+          }}
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="leading-snug">
+              <strong>Deriv $5,000 Ceiling Reached at Step {feasibility.maxFeasibleSteps}:</strong>{" "}
+              From Base <span className="font-mono-num font-bold">${baseStake.toFixed(2)}</span>{" "}
+              (×{activeMult.toFixed(2)}), Step {feasibility.maxFeasibleSteps + 1} needs{" "}
+              <span className="font-mono-num font-bold">
+                ${(feasibility.firstExceedingStake ?? 5000).toLocaleString()}
+              </span>
+              , exceeding Deriv&apos;s $5,000 limit.
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onMaxStepsChange(String(feasibility.maxFeasibleSteps))}
+              className="rounded-lg bg-[#FF5416] px-2.5 py-1 text-[10px] font-extrabold text-white cursor-pointer disabled:opacity-50"
+            >
+              Set Max {feasibility.maxFeasibleSteps} Steps
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Under-Coverage Warning Pop-up */}
       {isUnderCovered && !warnDismissed && (

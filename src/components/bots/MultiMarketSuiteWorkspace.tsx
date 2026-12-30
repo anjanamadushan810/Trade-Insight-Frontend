@@ -295,7 +295,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
       const tr = marketTracks[mkt];
       const legStake =
         isMultiStrike && cycleRecovery && tr && !tr.wonInCycle && tr.cumLoss > 0
-          ? Math.min(500, Math.max(0.35, tr.nextStake))
+          ? Math.min(5000, Math.max(0.35, tr.nextStake))
           : stakeVal;
       return {
         market: mkt,
@@ -355,7 +355,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
             wonInCycle: false,
             nextStake:
               isMultiStrike && cycleRecovery
-                ? Math.min(500, Math.max(stakeVal, exactRecovery))
+                ? Math.min(5000, Math.max(stakeVal, exactRecovery))
                 : stakeVal,
           };
         }
