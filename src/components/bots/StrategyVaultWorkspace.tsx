@@ -26,7 +26,7 @@ import { executeInstantTrade, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
-import { useTickStore } from "@/stores/tickStore";
+import { useTickStore, type TickPoint } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
@@ -40,6 +40,7 @@ type VaultTradeMode =
   | "CALL"
   | "PUT";
 
+type PatternFamily = "EO" | "LH" | "RF" | "DIFF";
 type RecoveryMode = "martingale" | "fixed" | "anti_martingale";
 type RunStatus = "standby" | "running" | "paused" | "stopped_tp" | "stopped_sl" | "stopped_manual";
 
@@ -91,13 +92,196 @@ const MODE_LABELS: Record<VaultTradeMode, string> = {
   PUT: "Only Fall",
 };
 
-const PATTERN_PRESETS: Array<{ label: string; value: string }> = [
-  { label: "OOOOO", value: "OOOOO" },
-  { label: "EEEEE", value: "EEEEE" },
-  { label: "EOEO", value: "EOEO" },
-  { label: "OOEE", value: "OOEE" },
-  { label: "Instant", value: "" },
-];
+const FAMILY_META: Record<
+  PatternFamily,
+  {
+    title: string;
+    placeholder: string;
+    presets: Array<{ label: string; value: string }>;
+  }
+> = {
+  EO: {
+    title: "Pattern (O=Odd, E=Even)",
+    placeholder: "e.g. OOOOO or EOEO (blank = instant)",
+    presets: [
+      { label: "OOOOO", value: "OOOOO" },
+      { label: "EEEEE", value: "EEEEE" },
+      { label: "EOEO", value: "EOEO" },
+      { label: "OOEE", value: "OOEE" },
+      { label: "Instant", value: "" },
+    ],
+  },
+  LH: {
+    title: "Pattern (L=Low, H=High vs Barrier)",
+    placeholder: "e.g. LLL or HHH (blank = instant)",
+    presets: [
+      { label: "LLL", value: "LLL" },
+      { label: "LL", value: "LL" },
+      { label: "HHH", value: "HHH" },
+      { label: "HH", value: "HH" },
+      { label: "Instant", value: "" },
+    ],
+  },
+  RF: {
+    title: "Pattern (R=Rise tick, F=Fall tick)",
+    placeholder: "e.g. FFF or RRR (blank = instant)",
+    presets: [
+      { label: "FFF", value: "FFF" },
+      { label: "RRR", value: "RRR" },
+      { label: "FF", value: "FF" },
+      { label: "RR", value: "RR" },
+      { label: "RFR", value: "RFR" },
+      { label: "Instant", value: "" },
+    ],
+  },
+  DIFF: {
+    title: "Pattern (DD=Any Repeat, or exact digits)",
+    placeholder: "e.g. DD, DDD, 44, or blank = instant",
+    presets: [
+      { label: "DD (2x Repeat)", value: "DD" },
+      { label: "DDD (3x Repeat)", value: "DDD" },
+      { label: "00", value: "00" },
+      { label: "99", value: "99" },
+      { label: "Instant", value: "" },
+    ],
+  },
+};
+
+function getPatternFamily(mode: VaultTradeMode): PatternFamily {
+  if (mode === "DIGITODD" || mode === "DIGITEVEN") return "EO";
+  if (mode === "DIGITOVER" || mode === "DIGITUNDER") return "LH";
+  if (mode === "CALL" || mode === "PUT") return "RF";
+  return "DIFF";
+}
+
+function getDefaultPattern(mode: VaultTradeMode): string {
+  switch (mode) {
+    case "DIGITODD":
+      return "OOOOO";
+    case "DIGITEVEN":
+      return "EEEEE";
+    case "DIGITOVER":
+      return "LLL";
+    case "DIGITUNDER":
+      return "HHH";
+    case "CALL":
+      return "FFF";
+    case "PUT":
+      return "RRR";
+    case "DIGITDIFF":
+      return "DD";
+  }
+}
+
+function sanitizePattern(raw: string, mode: VaultTradeMode): string {
+  const family = getPatternFamily(mode);
+  const up = raw.toUpperCase();
+  if (family === "EO") return up.replace(/[^EO]/g, "").slice(0, 12);
+  if (family === "LH") return up.replace(/[^LH]/g, "").slice(0, 12);
+  if (family === "RF") return up.replace(/[^RF]/g, "").slice(0, 12);
+  // Digit Differs supports either Repeat tokens (DD / DDD) OR exact digit sequences (e.g. 44, 7)
+  if (up.includes("D")) {
+    return "D".repeat(Math.min(5, up.replace(/[^D]/g, "").length));
+  }
+  return up.replace(/[^0-9]/g, "").slice(0, 6);
+}
+
+function getMarketLabel(sym: string): string {
+  for (const g of VAULT_MARKET_GROUPS) {
+    const found = g.items.find((i) => i.symbol === sym);
+    if (found) return found.label;
+  }
+  return sym;
+}
+
+function buildSignalTokens(
+  mode: VaultTradeMode,
+  digits: number[],
+  ticks: TickPoint[],
+  barrier: number
+): string[] {
+  const family = getPatternFamily(mode);
+  if (family === "EO") {
+    return digits.slice(-14).map((d) => (d % 2 === 0 ? "E" : "O"));
+  }
+  if (family === "LH") {
+    return digits.slice(-14).map((d) => {
+      const isLow = mode === "DIGITOVER" ? d <= barrier : d < barrier;
+      return isLow ? "L" : "H";
+    });
+  }
+  if (family === "RF") {
+    const slice = ticks.slice(-15);
+    const out: string[] = [];
+    for (let i = 1; i < slice.length; i++) {
+      if (slice[i].quote > slice[i - 1].quote) out.push("R");
+      else if (slice[i].quote < slice[i - 1].quote) out.push("F");
+      else out.push("=");
+    }
+    return out;
+  }
+  return digits.slice(-14).map(String);
+}
+
+function longestSuffixPrefixMatch(stream: string[], pattern: string): number {
+  if (!pattern || stream.length === 0) return 0;
+  for (let len = Math.min(pattern.length, stream.length); len >= 1; len--) {
+    if (stream.slice(-len).join("") === pattern.slice(0, len)) {
+      return len;
+    }
+  }
+  return 0;
+}
+
+function evaluatePatternState(
+  mode: VaultTradeMode,
+  pattern: string,
+  digits: number[],
+  ticks: TickPoint[],
+  barrier: number
+): {
+  matched: boolean;
+  progress: number;
+  targetLen: number;
+  tokens: string[];
+  dynamicBarrier?: number;
+} {
+  const clean = sanitizePattern(pattern, mode);
+  const tokens = buildSignalTokens(mode, digits, ticks, barrier);
+
+  if (!clean) {
+    return { matched: false, progress: 0, targetLen: 0, tokens };
+  }
+
+  // Repeat mode for Digit Differs ("DD", "DDD", ...)
+  if (mode === "DIGITDIFF" && /^D+$/.test(clean)) {
+    const need = Math.max(2, clean.length);
+    if (digits.length === 0) {
+      return { matched: false, progress: 0, targetLen: need, tokens };
+    }
+    const last = digits[digits.length - 1];
+    let run = 0;
+    for (let i = digits.length - 1; i >= 0 && run < need; i--) {
+      if (digits[i] === last) run += 1;
+      else break;
+    }
+    return {
+      matched: run >= need,
+      progress: Math.min(need, run),
+      targetLen: need,
+      tokens,
+      dynamicBarrier: run >= need ? last : undefined,
+    };
+  }
+
+  const progress = longestSuffixPrefixMatch(tokens, clean);
+  return {
+    matched: progress === clean.length && tokens.length >= clean.length,
+    progress,
+    targetLen: clean.length,
+    tokens,
+  };
+}
 
 interface ActivityEntry {
   id: number;
@@ -118,21 +302,6 @@ interface SessionTradeRow {
   won: boolean;
 }
 
-function sanitizePattern(raw: string): string {
-  return raw
-    .toUpperCase()
-    .replace(/[^EO]/g, "")
-    .slice(0, 12);
-}
-
-function getMarketLabel(sym: string): string {
-  for (const g of VAULT_MARKET_GROUPS) {
-    const found = g.items.find((i) => i.symbol === sym);
-    if (found) return found.label;
-  }
-  return sym;
-}
-
 export function StrategyVaultWorkspace() {
   const { symbol, spot, pipSize, lastDigit, digitsHistory, ticksHistory, wsStatus } =
     useTickStore();
@@ -140,7 +309,7 @@ export function StrategyVaultWorkspace() {
   const activeBalance = useAuthStore((s) => s.activeBalance);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
-  // Saved strategy configuration (applied cleanly via Settings modal)
+  // Saved strategy configuration
   const [tradeMode, setTradeMode] = useState<VaultTradeMode>("DIGITODD");
   const [pattern, setPattern] = useState<string>("OOOOO");
   const [barrier, setBarrier] = useState<number>(4);
@@ -184,7 +353,7 @@ export function StrategyVaultWorkspace() {
     {
       id: 1,
       time: new Date().toLocaleTimeString([], { hour12: false }),
-      text: "Strategy Vault ready. Configure Mode/Pattern in Settings or press Start Trade.",
+      text: "Strategy Vault ready. Pick any Mode & Custom Pattern in Settings or press Start Trade.",
       tone: "info",
     },
   ]);
@@ -193,24 +362,23 @@ export function StrategyVaultWorkspace() {
 
   const lastTickTsRef = useRef<number>(0);
   const connectModalRef = useRef<(() => void) | null>(null);
-  const executeRef = useRef<((triggerReason: string) => Promise<void>) | null>(null);
+  const executeRef = useRef<((triggerReason: string, overrideBarrier?: number) => Promise<void>) | null>(null);
 
   const isReal = user?.active_account?.account_type === "real";
-  const isParityMode = tradeMode === "DIGITODD" || tradeMode === "DIGITEVEN";
+  const family = getPatternFamily(tradeMode);
   const usesBarrier =
     tradeMode === "DIGITDIFF" || tradeMode === "DIGITOVER" || tradeMode === "DIGITUNDER";
-  const activePattern = isParityMode ? sanitizePattern(pattern) : "";
+  const activePattern = sanitizePattern(pattern, tradeMode);
+  const isAutoRepeatDiff = tradeMode === "DIGITDIFF" && /^D+$/.test(activePattern);
   const isRunning = runStatus === "running";
   const isPaused = runStatus === "paused";
 
-  // Keep public market socket synced to chosen Vault market
   useEffect(() => {
     if (market && symbol !== market) {
       publicMarketSocket.changeSymbol(market);
     }
   }, [market, symbol]);
 
-  // Snapshot initial balance for Start Balance card
   useEffect(() => {
     if (activeBalance !== null && startBalance === null) {
       setStartBalance(activeBalance);
@@ -218,22 +386,15 @@ export function StrategyVaultWorkspace() {
   }, [activeBalance, startBalance]);
 
   const effectiveStartBal = startBalance ?? activeBalance ?? 10000;
-  const effectiveCurBal = activeBalance ?? Math.round((effectiveStartBal + sessionPnl) * 100) / 100;
+  const effectiveCurBal =
+    activeBalance ?? Math.round((effectiveStartBal + sessionPnl) * 100) / 100;
   const sessionRoiPct =
     effectiveStartBal > 0 ? Math.round((sessionPnl / effectiveStartBal) * 10000) / 100 : 0;
 
-  // Live Parity Strip & Pattern Match Progress
-  const recentDigits = useMemo(() => digitsHistory.slice(-14), [digitsHistory]);
-  const trailingMatchLen = useMemo(() => {
-    if (!activePattern || recentDigits.length === 0) return 0;
-    const parities = recentDigits.map((d) => (d % 2 === 0 ? "E" : "O")).join("");
-    for (let len = Math.min(activePattern.length, parities.length); len >= 1; len--) {
-      if (parities.slice(-len) === activePattern.slice(0, len)) {
-        return len;
-      }
-    }
-    return 0;
-  }, [activePattern, recentDigits]);
+  const signalEval = useMemo(
+    () => evaluatePatternState(tradeMode, activePattern, digitsHistory, ticksHistory, barrier),
+    [tradeMode, activePattern, digitsHistory, ticksHistory, barrier]
+  );
 
   function pushLog(text: string, tone: ActivityEntry["tone"] = "info") {
     setActivityLogs((prev) => [
@@ -267,8 +428,7 @@ export function StrategyVaultWorkspace() {
     setDraftMode(nextMode);
     if (nextMode === "DIGITOVER" && draftBarrier > 8) setDraftBarrier(8);
     if (nextMode === "DIGITUNDER" && draftBarrier < 1) setDraftBarrier(1);
-    if (nextMode === "DIGITODD" && !draftPattern) setDraftPattern("OOOOO");
-    if (nextMode === "DIGITEVEN" && !draftPattern) setDraftPattern("EEEEE");
+    setDraftPattern(getDefaultPattern(nextMode));
   }
 
   function handleSaveSettings(e: React.FormEvent) {
@@ -278,7 +438,7 @@ export function StrategyVaultWorkspace() {
     const sl = Number(draftSl);
     const m = Number(draftMult);
     const ms = Math.max(1, Math.min(10, Math.round(Number(draftMaxSteps) || 6)));
-    const cleanedPat = sanitizePattern(draftPattern);
+    const cleanedPat = sanitizePattern(draftPattern, draftMode);
 
     if (Number.isNaN(s) || s < 0.35) {
       setDraftError("Start Stake must be at least $0.35.");
@@ -290,6 +450,10 @@ export function StrategyVaultWorkspace() {
     }
     if (draftRecovery !== "fixed" && (Number.isNaN(m) || m < 1.1 || m > 15)) {
       setDraftError("Multiplier must be between 1.1x and 15.0x.");
+      return;
+    }
+    if (draftMode === "DIGITDIFF" && cleanedPat === "D") {
+      setDraftError("For Repeat mode enter DD (2x repeat) or DDD (3x repeat), or pick a digit 0–9.");
       return;
     }
 
@@ -312,20 +476,13 @@ export function StrategyVaultWorkspace() {
 
     setSettingsOpen(false);
     pushLog(
-      `Settings saved: ${MODE_LABELS[draftMode]}${
-        draftMode === "DIGITODD" || draftMode === "DIGITEVEN"
-          ? cleanedPat
-            ? ` (Pattern: ${cleanedPat})`
-            : " (Instant)"
-          : draftMode === "DIGITDIFF" || draftMode === "DIGITOVER" || draftMode === "DIGITUNDER"
-            ? ` (Digit ${draftBarrier})`
-            : ""
-      } · ${getMarketLabel(draftMarket)} · ${draftTicks}T · $${s.toFixed(2)}`,
+        cleanedPat ? ` [Pattern: ${cleanedPat}]` : " [Instant]"
+      } · ${ getMarketLabel(draftMarket) } · ${ draftTicks } T · $${ s.toFixed(2) } `,
       "info"
     );
   }
 
-  async function executeSingleTrade(triggerReason: string) {
+  async function executeSingleTrade(triggerReason: string, overrideBarrier?: number) {
     if (inFlight || runStatus !== "running") return;
     if (!user) {
       setRunStatus("standby");
@@ -339,9 +496,15 @@ export function StrategyVaultWorkspace() {
     }
 
     const stakeToUse = Math.max(0.35, Math.round(currentStake * 100) / 100);
+    const activeBarrierNum = overrideBarrier ?? barrier;
     setInFlight(true);
     setPeakStake((prev) => Math.max(prev, stakeToUse));
-    pushLog(`${triggerReason} -> Firing ${MODE_LABELS[tradeMode]} ($${stakeToUse.toFixed(2)})`, "match");
+    pushLog(
+      `${ triggerReason } -> Firing ${ MODE_LABELS[tradeMode] }${
+    usesBarrier ? ` (${activeBarrierNum})` : ""
+  } ($${ stakeToUse.toFixed(2) })`,
+      "match"
+    );
 
     try {
       const trade = await executeInstantTrade({
@@ -350,7 +513,7 @@ export function StrategyVaultWorkspace() {
         stake: stakeToUse,
         duration: tickDuration,
         duration_unit: "t",
-        barrier: usesBarrier ? String(barrier) : undefined,
+        barrier: usesBarrier ? String(activeBarrierNum) : undefined,
         confirm_real: isReal ? confirmReal : false,
         bot_slug: "strategy-vault",
       });
@@ -382,11 +545,13 @@ export function StrategyVaultWorkspace() {
       setCurrentStake(nextStake);
       setPeakStake((prev) => Math.max(prev, stakeToUse));
 
-      const detailText = isParityMode
-        ? activePattern || "Instant"
+      const detailText = activePattern
+        ? overrideBarrier !== undefined
+          ? `${ activePattern } -> D${ overrideBarrier } `
+          : activePattern
         : usesBarrier
-          ? `Digit ${barrier}`
-          : `${tickDuration}T`;
+          ? `Digit ${ activeBarrierNum } `
+          : `${ tickDuration } T`;
 
       setSessionTrades((prev) => [
         {
@@ -406,24 +571,24 @@ export function StrategyVaultWorkspace() {
       addConsoleEntry({
         level: won ? "success" : "warn",
         category: "trades",
-        message: `Strategy Vault ${MODE_LABELS[tradeMode]} ${won ? "WON" : "LOST"} (${market}): ${
-          trade.profit >= 0 ? "+" : ""
-        }$${trade.profit.toFixed(2)} · Session ${nextPnl >= 0 ? "+" : ""}$${nextPnl.toFixed(2)}`,
+        message: `Strategy Vault ${ MODE_LABELS[tradeMode] } ${ won ? "WON" : "LOST" } (${ market }): ${
+    trade.profit >= 0 ? "+" : ""
+  }$${ trade.profit.toFixed(2) } · Session ${ nextPnl >= 0 ? "+" : "" }$${ nextPnl.toFixed(2) } `,
       });
 
       pushLog(
-        `${won ? "WON" : "LOST"} ${MODE_LABELS[tradeMode]} · Stake $${stakeToUse.toFixed(2)} -> ${
-          trade.profit >= 0 ? "+" : ""
-        }$${trade.profit.toFixed(2)} (Session ${nextPnl >= 0 ? "+" : ""}$${nextPnl.toFixed(2)})`,
+        `${ won ? "WON" : "LOST" } ${ MODE_LABELS[tradeMode] } · Stake $${ stakeToUse.toFixed(2) } -> ${
+    trade.profit >= 0 ? "+" : ""
+  }$${ trade.profit.toFixed(2) } (Session ${ nextPnl >= 0 ? "+" : "" }$${ nextPnl.toFixed(2) })`,
         won ? "win" : "loss"
       );
 
       if (nextPnl >= targetProfit) {
         setRunStatus("stopped_tp");
-        pushLog(`Target Profit (+$${targetProfit.toFixed(2)}) reached! Session completed.`, "win");
+        pushLog(`Target Profit(+$${ targetProfit.toFixed(2) }) reached! Session completed.`, "win");
       } else if (nextPnl <= -Math.abs(stopLoss)) {
         setRunStatus("stopped_sl");
-        pushLog(`Stop Loss (-$${stopLoss.toFixed(2)}) reached. Engine halted safely.`, "warn");
+        pushLog(`Stop Loss(-$${ stopLoss.toFixed(2) }) reached.Engine halted safely.`, "warn");
       }
     } catch (err) {
       setRunStatus("stopped_manual");
@@ -435,29 +600,34 @@ export function StrategyVaultWorkspace() {
 
   executeRef.current = executeSingleTrade;
 
-  // Pattern Trigger Engine on live incoming ticks (when Parity Mode + custom pattern set)
+  // Live Pattern Matcher across ALL 4 strategy families (EO, LH, RF, DIFF)
   useEffect(() => {
     if (runStatus !== "running" || !activePattern) return;
     const latestTick = ticksHistory[ticksHistory.length - 1];
     if (!latestTick || latestTick.ts <= lastTickTsRef.current) return;
     lastTickTsRef.current = latestTick.ts;
 
-    if (digitsHistory.length < activePattern.length) return;
-    const tail = digitsHistory
-      .slice(-activePattern.length)
-      .map((d) => (d % 2 === 0 ? "E" : "O"))
-      .join("");
-
-    if (tail === activePattern) {
-      void executeRef.current?.(`Pattern [${activePattern}] matched`);
+    const check = evaluatePatternState(
+      tradeMode,
+      activePattern,
+      digitsHistory,
+      ticksHistory,
+      barrier
+    );
+    if (check.matched) {
+      const reason =
+        check.dynamicBarrier !== undefined
+          ? `Repeat[${ String(check.dynamicBarrier).repeat(check.targetLen) }]matched`
+          : `Pattern[${ activePattern }]matched`;
+      void executeRef.current?.(reason, check.dynamicBarrier);
     }
-  }, [runStatus, activePattern, digitsHistory, ticksHistory]);
+  }, [runStatus, activePattern, tradeMode, barrier, digitsHistory, ticksHistory]);
 
-  // Continuous Execution Loop for non-pattern modes (or Parity Instant mode when pattern is empty)
+  // Continuous Instant Mode (when user selects "Instant" / blank pattern)
   useEffect(() => {
     if (runStatus !== "running" || activePattern) return;
     const timer = setInterval(() => {
-      void executeRef.current?.(`Auto signal (${MODE_LABELS[tradeMode]})`);
+      void executeRef.current?.(`Instant(${ MODE_LABELS[tradeMode]})`);
     }, 2200);
     return () => clearInterval(timer);
   }, [runStatus, activePattern, tradeMode]);
@@ -473,7 +643,6 @@ export function StrategyVaultWorkspace() {
     }
 
     if (runStatus === "stopped_tp" || runStatus === "stopped_sl" || runStatus === "stopped_manual") {
-      // Starting fresh round after previous completion
       setStartBalance(activeBalance ?? effectiveCurBal);
       setSessionPnl(0);
       setLastReturn(0);
@@ -493,8 +662,8 @@ export function StrategyVaultWorkspace() {
     setRunStatus("running");
     pushLog(
       activePattern
-        ? `Started Strategy Vault (${MODE_LABELS[tradeMode]}) watching ${market} for pattern [${activePattern}]...`
-        : `Started Strategy Vault (${MODE_LABELS[tradeMode]}) on ${market} (${tickDuration}T, $${startStake.toFixed(2)})`,
+        ? `Started Strategy Vault(${ MODE_LABELS[tradeMode]}) watching ${ market } for [${ activePattern }]...`
+        : `Started Strategy Vault(${ MODE_LABELS[tradeMode]}) in Instant mode on ${ market } (${ tickDuration } T, $${ startStake.toFixed(2) })`,
       "info"
     );
   }
@@ -512,6 +681,10 @@ export function StrategyVaultWorkspace() {
     setSessionTrades([]);
     pushLog("Session counters reset to standby.", "info");
   }
+
+  const draftFamily = getPatternFamily(draftMode);
+  const draftMeta = FAMILY_META[draftFamily];
+  const draftCleanPattern = sanitizePattern(draftPattern, draftMode);
 
   return (
     <WorkspaceShell>
@@ -544,11 +717,11 @@ export function StrategyVaultWorkspace() {
                         color: "var(--ti-accent-primary)",
                       }}
                     >
-                      MULTI-STRATEGY + PATTERN ENGINE
+                      UNIVERSAL PATTERN ENGINE
                     </span>
                   </div>
                   <p className="text-xs text-[var(--ti-text-secondary)]">
-                    Execute Differs, Over/Under, custom-pattern Odd/Even, or Rise/Fall with automated TP/SL &amp; recovery.
+                    Custom live-tick pattern triggers for Differs, Over/Under, Odd/Even, and Rise/Fall with TP/SL &amp; recovery.
                   </p>
                 </div>
               </div>
@@ -563,7 +736,7 @@ export function StrategyVaultWorkspace() {
               />
             </div>
 
-            {/* Live Connection, Market & Real-Time Parity Pattern Strip */}
+            {/* Live Connection, Market & Universal Pattern Progress Strip */}
             <div
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
               style={{
@@ -602,7 +775,7 @@ export function StrategyVaultWorkspace() {
                   }
                 >
                   <span
-                    className={`h-2 w-2 rounded-full ${isRunning || wsStatus === "live" ? "animate-pulse" : ""}`}
+                    className={`h - 2 w - 2 rounded - full ${ isRunning || wsStatus === "live" ? "animate-pulse" : "" } `}
                     style={{
                       backgroundColor:
                         isPaused
@@ -626,39 +799,36 @@ export function StrategyVaultWorkspace() {
                 </span>
               </div>
 
-              {/* Live Digit & Parity Pattern Feed */}
+              {/* Live Signal Stream & Match Counter (Adapts to EO / LH / RF / DIFF!) */}
               <div className="flex flex-wrap items-center gap-2">
                 {activePattern && (
                   <span
                     className="rounded-lg border px-2 py-1 font-mono-num text-[11px] font-bold"
                     style={{
-                      borderColor:
-                        trailingMatchLen === activePattern.length
-                          ? "var(--ti-profit)"
-                          : "var(--ti-border-strong)",
-                      backgroundColor:
-                        trailingMatchLen === activePattern.length
-                          ? "var(--ti-profit-soft)"
-                          : "var(--ti-accent-glow)",
-                      color:
-                        trailingMatchLen === activePattern.length
-                          ? "var(--ti-profit)"
-                          : "var(--ti-accent-primary)",
+                      borderColor: signalEval.matched
+                        ? "var(--ti-profit)"
+                        : "var(--ti-border-strong)",
+                      backgroundColor: signalEval.matched
+                        ? "var(--ti-profit-soft)"
+                        : "var(--ti-accent-glow)",
+                      color: signalEval.matched
+                        ? "var(--ti-profit)"
+                        : "var(--ti-accent-primary)",
                     }}
                   >
-                    Pattern {activePattern} ({trailingMatchLen}/{activePattern.length})
+                    Pattern {activePattern} ({signalEval.progress}/{signalEval.targetLen})
                   </span>
                 )}
 
                 <div className="hidden items-center gap-1 sm:flex">
-                  {recentDigits.slice(-8).map((d, idx, arr) => {
-                    const isEven = d % 2 === 0;
+                  {signalEval.tokens.slice(-9).map((tok, idx, arr) => {
                     const inMatch =
-                      activePattern && idx >= arr.length - trailingMatchLen;
+                      Boolean(activePattern) && idx >= arr.length - signalEval.progress;
+                    const bullishTok = tok === "E" || tok === "R" || tok === "H";
+                    const bearishTok = tok === "O" || tok === "F" || tok === "L";
                     return (
                       <span
                         key={idx}
-                        title={`Digit ${d} (${isEven ? "Even" : "Odd"})`}
                         className="flex h-6 w-6 items-center justify-center rounded-md border font-mono-num text-[10px] font-extrabold"
                         style={{
                           borderColor: inMatch
@@ -667,10 +837,14 @@ export function StrategyVaultWorkspace() {
                           backgroundColor: inMatch
                             ? "var(--ti-accent-glow)"
                             : "var(--ti-bg-elevated)",
-                          color: isEven ? "var(--ti-profit)" : "var(--ti-accent-primary)",
+                          color: bullishTok
+                            ? "var(--ti-profit)"
+                            : bearishTok
+                              ? "var(--ti-accent-primary)"
+                              : "var(--ti-text-primary)",
                         }}
                       >
-                        {isParityMode ? (isEven ? "E" : "O") : d}
+                        {tok}
                       </span>
                     );
                   })}
@@ -733,7 +907,7 @@ export function StrategyVaultWorkspace() {
                   </span>
                   <span className="font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
                     Stake: ${currentStake.toFixed(2)}{" "}
-                    {step > 0 ? `(Step #${step})` : `(Base $${startStake.toFixed(2)})`}
+                    {step > 0 ? `(Step #${ step })` : `(Base $${ startStake.toFixed(2) })`}
                   </span>
                 </div>
               </div>
@@ -916,7 +1090,7 @@ export function StrategyVaultWorkspace() {
                   <span className="text-[11px] text-[var(--ti-text-muted)]">
                     {recoveryMode === "fixed"
                       ? "Same Stake"
-                      : `${recoveryMode === "martingale" ? "Martingale" : "Anti-Mart."} ${multiplier}x`}
+                      : `${ recoveryMode === "martingale" ? "Martingale" : "Anti-Mart." } ${ multiplier } x`}
                   </span>
                 </div>
               </div>
@@ -949,18 +1123,20 @@ export function StrategyVaultWorkspace() {
                     {MODE_LABELS[tradeMode]}
                   </span>
                   <span className="font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
-                    {market} &bull; {tickDuration} Tick{tickDuration === 1 ? "" : "s"}
-                    {isParityMode && activePattern
-                      ? ` · Pattern ${activePattern}`
+                    {market} &bull; {tickDuration}T
+                    {activePattern
+                      ? isAutoRepeatDiff
+                        ? ` · ${ activePattern } (Auto Digit)`
+                        : ` · Pattern ${ activePattern } `
                       : usesBarrier
-                        ? ` · Digit ${barrier}`
-                        : ""}
+                        ? ` · Digit ${ barrier } `
+                        : " · Instant"}
+                    {family === "LH" ? ` (B: ${ barrier })` : ""}
                   </span>
                 </div>
               </button>
             </div>
 
-            {/* Real Account Confirmation Banner (only shown on Real accounts) */}
             {isReal && (
               <label
                 className="flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs"
@@ -983,7 +1159,7 @@ export function StrategyVaultWorkspace() {
               </label>
             )}
 
-            {/* Central Command Control Strip */}
+            {/* Command Controls */}
             <div
               className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border p-4"
               style={{
@@ -1100,7 +1276,7 @@ export function StrategyVaultWorkspace() {
               </button>
             </div>
 
-            {/* Live Tabbed Activity Panel (Activity Log | P/L History) */}
+            {/* Live Tabbed Activity Panel */}
             <div
               className="overflow-hidden rounded-2xl border"
               style={{
@@ -1239,7 +1415,7 @@ export function StrategyVaultWorkspace() {
 
             <TradeJournalPanel botSlug="strategy-vault" botTitle="Strategy Vault" />
 
-            {/* Trade Settings Modal */}
+            {/* Universal Pattern Trade Settings Modal */}
             {settingsOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
                 <div
@@ -1271,7 +1447,6 @@ export function StrategyVaultWorkspace() {
                     onSubmit={handleSaveSettings}
                     className="flex-1 space-y-4 overflow-y-auto p-5 text-xs"
                   >
-                    {/* Grouped Trade Mode Selector */}
                     <div>
                       <label className="mb-1 block text-[11px] font-bold text-[var(--ti-text-secondary)]">
                         Trade Mode
@@ -1303,43 +1478,150 @@ export function StrategyVaultWorkspace() {
                       </select>
                     </div>
 
-                    {/* Custom Even / Odd Pattern Builder */}
-                    {(draftMode === "DIGITODD" || draftMode === "DIGITEVEN") && (
-                      <div
-                        className="space-y-2.5 rounded-xl border p-3.5"
+                    {/* Universal Custom Pattern Trigger (ALL 7 Modes!) */}
+                    <div
+                      className="space-y-2.5 rounded-xl border p-3.5"
+                      style={{
+                        borderColor: "var(--ti-border-strong)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-[var(--ti-text-primary)]">
+                          {draftMeta.title}
+                        </label>
+                        <span className="font-mono-num shrink-0 text-[10px] font-bold text-[var(--ti-accent-primary)]">
+                          {draftCleanPattern
+                            ? /^D+$/.test(draftCleanPattern) && draftMode === "DIGITDIFF"
+                              ? `${ draftCleanPattern.length }x Repeat`
+                              : `${ draftCleanPattern.length } ticks`
+                            : "Instant"}
+                        </span>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={draftPattern}
+                        onChange={(e) =>
+                          setDraftPattern(sanitizePattern(e.target.value, draftMode))
+                        }
+                        placeholder={draftMeta.placeholder}
+                        className="font-mono-num w-full rounded-xl border px-3 py-2 text-sm font-extrabold tracking-widest uppercase outline-none focus:border-[#FF5416]"
                         style={{
-                          borderColor: "var(--ti-border-strong)",
-                          backgroundColor: "var(--ti-bg-elevated)",
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-surface)",
                         }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-bold text-[var(--ti-text-primary)]">
-                            Pattern (O=Odd, E=Even)
-                          </label>
-                          <span className="font-mono-num text-[10px] font-bold text-[var(--ti-accent-primary)]">
-                            {sanitizePattern(draftPattern)
-                              ? `${sanitizePattern(draftPattern).length} ticks trigger`
-                              : "Instant (No wait)"}
-                          </span>
-                        </div>
+                      />
 
-                        <input
-                          type="text"
-                          value={draftPattern}
-                          onChange={(e) => setDraftPattern(sanitizePattern(e.target.value))}
-                          placeholder="e.g. OOOOO or EOEO (blank = instant)"
-                          className="font-mono-num w-full rounded-xl border px-3 py-2 text-sm font-extrabold tracking-widest uppercase outline-none focus:border-[#FF5416]"
-                          style={{
-                            borderColor: "var(--ti-border-subtle)",
-                            backgroundColor: "var(--ti-bg-surface)",
-                          }}
-                        />
+                      {/* Mode-Specific Quick Pattern Token Builder */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {draftFamily === "EO" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "O", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-accent-primary)",
+                                backgroundColor: "var(--ti-accent-glow)",
+                                color: "var(--ti-accent-primary)",
+                              }}
+                            >
+                              + O (Odd)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "E", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-profit)",
+                                backgroundColor: "var(--ti-profit-soft)",
+                                color: "var(--ti-profit)",
+                              }}
+                            >
+                              + E (Even)
+                            </button>
+                          </>
+                        )}
 
-                        {/* Interactive One-Tap Pattern Builder + Presets */}
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        {draftFamily === "LH" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "L", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-accent-primary)",
+                                backgroundColor: "var(--ti-accent-glow)",
+                                color: "var(--ti-accent-primary)",
+                              }}
+                            >
+                              + L ({draftMode === "DIGITOVER" ? `≤${ draftBarrier } ` : ` < ${ draftBarrier } `})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "H", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-profit)",
+                                backgroundColor: "var(--ti-profit-soft)",
+                                color: "var(--ti-profit)",
+                              }}
+                            >
+                              + H ({draftMode === "DIGITOVER" ? `> ${ draftBarrier } ` : `≥${ draftBarrier } `})
+                            </button>
+                          </>
+                        )}
+
+                        {draftFamily === "RF" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "R", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-profit)",
+                                backgroundColor: "var(--ti-profit-soft)",
+                                color: "var(--ti-profit)",
+                              }}
+                            >
+                              + R (Rise)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftPattern((p) => sanitizePattern(p + "F", draftMode))
+                              }
+                              className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-danger)",
+                                backgroundColor: "var(--ti-danger-soft)",
+                                color: "var(--ti-danger)",
+                              }}
+                            >
+                              + F (Fall)
+                            </button>
+                          </>
+                        )}
+
+                        {draftFamily === "DIFF" && (
                           <button
                             type="button"
-                            onClick={() => setDraftPattern((p) => sanitizePattern(p + "O"))}
+                            onClick={() =>
+                              setDraftPattern((p) =>
+                                sanitizePattern((p.includes("D") ? p : "") + "D", draftMode)
+                              )
+                            }
                             className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
                             style={{
                               borderColor: "var(--ti-accent-primary)",
@@ -1347,72 +1629,57 @@ export function StrategyVaultWorkspace() {
                               color: "var(--ti-accent-primary)",
                             }}
                           >
-                            + O (Odd)
+                            + D (Repeat)
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setDraftPattern((p) => sanitizePattern(p + "E"))}
-                            className="rounded-lg border px-2.5 py-1 font-mono-num text-[11px] font-extrabold cursor-pointer"
-                            style={{
-                              borderColor: "var(--ti-profit)",
-                              backgroundColor: "var(--ti-profit-soft)",
-                              color: "var(--ti-profit)",
-                            }}
-                          >
-                            + E (Even)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDraftPattern((p) => p.slice(0, -1))}
-                            className="rounded-lg border px-2 py-1 text-[11px] font-bold text-[var(--ti-text-secondary)] cursor-pointer"
-                            style={{
-                              borderColor: "var(--ti-border-subtle)",
-                              backgroundColor: "var(--ti-bg-surface)",
-                            }}
-                          >
-                            Back
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDraftPattern("")}
-                            className="rounded-lg border px-2 py-1 text-[11px] font-bold text-[var(--ti-text-muted)] cursor-pointer"
-                            style={{
-                              borderColor: "var(--ti-border-subtle)",
-                              backgroundColor: "var(--ti-bg-surface)",
-                            }}
-                          >
-                            Clear
-                          </button>
-                        </div>
+                        )}
 
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {PATTERN_PRESETS.map((preset) => (
+                        <button
+                          type="button"
+                          onClick={() => setDraftPattern((p) => p.slice(0, -1))}
+                          className="rounded-lg border px-2 py-1 text-[11px] font-bold text-[var(--ti-text-secondary)] cursor-pointer"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-surface)",
+                          }}
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDraftPattern("")}
+                          className="rounded-lg border px-2 py-1 text-[11px] font-bold text-[var(--ti-text-muted)] cursor-pointer"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-surface)",
+                          }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {draftMeta.presets.map((preset) => {
+                          const active = draftCleanPattern === preset.value;
+                          return (
                             <button
                               key={preset.label}
                               type="button"
                               onClick={() => setDraftPattern(preset.value)}
                               className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold cursor-pointer"
                               style={{
-                                borderColor:
-                                  sanitizePattern(draftPattern) === preset.value
-                                    ? "var(--ti-accent-primary)"
-                                    : "var(--ti-border-subtle)",
-                                backgroundColor:
-                                  sanitizePattern(draftPattern) === preset.value
-                                    ? "#FF5416"
-                                    : "var(--ti-bg-surface)",
-                                color:
-                                  sanitizePattern(draftPattern) === preset.value
-                                    ? "#ffffff"
-                                    : "var(--ti-text-secondary)",
+                                borderColor: active
+                                  ? "var(--ti-accent-primary)"
+                                  : "var(--ti-border-subtle)",
+                                backgroundColor: active ? "#FF5416" : "var(--ti-bg-surface)",
+                                color: active ? "#ffffff" : "var(--ti-text-secondary)",
                               }}
                             >
                               {preset.label}
                             </button>
-                          ))}
-                        </div>
+                          );
+                        })}
                       </div>
-                    )}
+                    </div>
 
                     {/* Target Digit Barrier Picker (Differs / Over / Under) */}
                     {(draftMode === "DIGITDIFF" ||
@@ -1420,7 +1687,9 @@ export function StrategyVaultWorkspace() {
                       draftMode === "DIGITUNDER") && (
                       <div>
                         <label className="mb-1.5 block text-[11px] font-bold text-[var(--ti-text-secondary)]">
-                          Target Digit Barrier ({draftBarrier})
+                          {draftMode === "DIGITDIFF" && /^D+$/.test(draftCleanPattern)
+                            ? "Fallback Digit Barrier (auto-targets repeated digit)"
+                            : `Target Digit Barrier(${ draftBarrier })`}
                         </label>
                         <div className="grid grid-cols-5 gap-1.5">
                           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
@@ -1562,7 +1831,7 @@ export function StrategyVaultWorkspace() {
                       </div>
                     </div>
 
-                    {/* On-Loss Recovery Settings */}
+                    {/* Money Management */}
                     <div className="space-y-2.5">
                       <label className="block text-[11px] font-bold text-[var(--ti-text-secondary)]">
                         Money Management
