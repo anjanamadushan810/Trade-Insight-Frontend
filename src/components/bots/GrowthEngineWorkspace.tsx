@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   Flame,
   Loader2,
   Minus,
   Plus,
   RotateCcw,
+  Sparkles,
   Square,
   TrendingUp,
   Zap,
@@ -37,12 +39,12 @@ const VOL_BASES: Array<{
   sym2s: string;
   symJump: string;
 }> = [
-  { id: "10", volLabel: "Vol 10", jumpLabel: "Jump 10", sym1s: "1HZ10V", sym2s: "R_10", symJump: "JD10" },
-  { id: "25", volLabel: "Vol 25", jumpLabel: "Jump 25", sym1s: "1HZ25V", sym2s: "R_25", symJump: "JD25" },
-  { id: "50", volLabel: "Vol 50", jumpLabel: "Jump 50", sym1s: "1HZ50V", sym2s: "R_50", symJump: "JD50" },
-  { id: "75", volLabel: "Vol 75", jumpLabel: "Jump 75", sym1s: "1HZ75V", sym2s: "R_75", symJump: "JD75" },
-  { id: "100", volLabel: "Vol 100", jumpLabel: "Jump 100", sym1s: "1HZ100V", sym2s: "R_100", symJump: "JD100" },
-];
+    { id: "10", volLabel: "Vol 10", jumpLabel: "Jump 10", sym1s: "1HZ10V", sym2s: "R_10", symJump: "JD10" },
+    { id: "25", volLabel: "Vol 25", jumpLabel: "Jump 25", sym1s: "1HZ25V", sym2s: "R_25", symJump: "JD25" },
+    { id: "50", volLabel: "Vol 50", jumpLabel: "Jump 50", sym1s: "1HZ50V", sym2s: "R_50", symJump: "JD50" },
+    { id: "75", volLabel: "Vol 75", jumpLabel: "Jump 75", sym1s: "1HZ75V", sym2s: "R_75", symJump: "JD75" },
+    { id: "100", volLabel: "Vol 100", jumpLabel: "Jump 100", sym1s: "1HZ100V", sym2s: "R_100", symJump: "JD100" },
+  ];
 
 const GROWTH_RATES = [0.01, 0.02, 0.03, 0.04, 0.05] as const;
 
@@ -106,7 +108,9 @@ export function GrowthEngineWorkspace() {
   const [sessionSlInput, setSessionSlInput] = useState<string>("20");
   const [entryTiming, setEntryTiming] = useState<EntryTiming>("straight");
   const [lossAction, setLossAction] = useState<LossAction>("recovery");
-  const [recoveryMult, setRecoveryMult] = useState<number>(2);
+  const [autoMatchMult, setAutoMatchMult] = useState<boolean>(true);
+  const [multInput, setMultInput] = useState<string>("8.97");
+  const [warnDismissed, setWarnDismissed] = useState<boolean>(false);
   const [maxConsecLosses, setMaxConsecLosses] = useState<number>(4);
   const [confirmReal, setConfirmReal] = useState(false);
 
@@ -133,6 +137,7 @@ export function GrowthEngineWorkspace() {
   const autoStateRef = useRef({
     running: false,
     currentStake: 1,
+    cumLoss: 0,
     consecLosses: 0,
     sessionPnl: 0,
   });
@@ -165,6 +170,31 @@ export function GrowthEngineWorkspace() {
     () => Math.round(baseStake * Math.pow(1 + growthRate, ticksNeeded) * 100) / 100,
     [baseStake, growthRate, ticksNeeded]
   );
+
+  // Exact net payout ratio per winning trade & break-even + profit recovery multiplier
+  const exactProfitFactor = useMemo(
+    () => Math.max(0.01, Math.pow(1 + growthRate, ticksNeeded) - 1),
+    [growthRate, ticksNeeded]
+  );
+
+  const recommendedMult = useMemo(
+    () => Math.min(50, Math.ceil((1 + 1 / exactProfitFactor) * 100) / 100),
+    [exactProfitFactor]
+  );
+
+  // Auto-update recovery multiplier whenever Growth Rate, Stake, or TP per trade changes (unless user manually overrode it)
+  useEffect(() => {
+    if (autoMatchMult) {
+      setMultInput(recommendedMult.toFixed(2));
+    }
+  }, [autoMatchMult, recommendedMult]);
+
+  const activeRecoveryMult = Math.max(1.0, Math.min(50, Number(multInput) || recommendedMult));
+  const isUnderCovered =
+    lossAction === "recovery" && activeRecoveryMult < recommendedMult - 0.05;
+  const step1CustomStake = Math.round(baseStake * activeRecoveryMult * 100) / 100;
+  const step1CustomProfit = Math.round(step1CustomStake * exactProfitFactor * 100) / 100;
+  const step1Shortfall = Math.max(0, Math.round((baseStake - step1CustomProfit) * 100) / 100);
 
   // Live Accumulator Barrier Calibration & Breach Streak Analytics from Real Ticks
   const analytics = useMemo(() => {
@@ -381,15 +411,27 @@ export function GrowthEngineWorkspace() {
 
       if (won) {
         autoStateRef.current.consecLosses = 0;
+        autoStateRef.current.cumLoss = 0;
         autoStateRef.current.currentStake = baseStake;
       } else {
         const nextLosses = autoStateRef.current.consecLosses + 1;
+        const nextCumLoss = Math.round((autoStateRef.current.cumLoss + stakeToUse) * 100) / 100;
         autoStateRef.current.consecLosses = nextLosses;
+        autoStateRef.current.cumLoss = nextCumLoss;
+
         if (isAuto && lossAction === "recovery") {
-          autoStateRef.current.currentStake = Math.min(
-            500,
-            Math.round(autoStateRef.current.currentStake * recoveryMult * 100) / 100
-          );
+          if (autoMatchMult || activeRecoveryMult >= recommendedMult - 0.05) {
+            // Exact cumulative break-even + target base win recovery stake
+            const targetBaseProfit = baseStake * exactProfitFactor;
+            const exactNext =
+              Math.ceil(((nextCumLoss + targetBaseProfit) / exactProfitFactor) * 100) / 100;
+            autoStateRef.current.currentStake = Math.min(500, Math.max(baseStake, exactNext));
+          } else {
+            autoStateRef.current.currentStake = Math.min(
+              500,
+              Math.round(autoStateRef.current.currentStake * activeRecoveryMult * 100) / 100
+            );
+          }
         } else {
           autoStateRef.current.currentStake = baseStake;
         }
@@ -495,6 +537,7 @@ export function GrowthEngineWorkspace() {
     autoStateRef.current = {
       running: true,
       currentStake: baseStake,
+      cumLoss: 0,
       consecLosses: 0,
       sessionPnl: autoStateRef.current.sessionPnl,
     };
@@ -521,8 +564,11 @@ export function GrowthEngineWorkspace() {
   function handleResetSession() {
     handleStopAuto();
     autoStateRef.current.sessionPnl = 0;
+    autoStateRef.current.cumLoss = 0;
     autoStateRef.current.consecLosses = 0;
     autoStateRef.current.currentStake = baseStake;
+    setNextAutoStake(baseStake);
+    setAutoConsecLosses(0);
     setSessionPnl(0);
     setSessionTrades([]);
     setStatusBanner(null);
@@ -1009,48 +1055,168 @@ export function GrowthEngineWorkspace() {
                       </div>
 
                       {lossAction === "recovery" && (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                              Raise Stake By
-                            </label>
-                            <select
-                              disabled={autoRunning}
-                              value={recoveryMult}
-                              onChange={(e) => setRecoveryMult(Number(e.target.value))}
-                              className="font-mono-num w-full rounded-xl border px-2.5 py-1.5 font-bold outline-none"
+                        <div
+                              className="space-y-2.5 rounded-xl border p-3"
                               style={{
-                                borderColor: "var(--ti-border-strong)",
+                                borderColor: isUnderCovered
+                                  ? "var(--ti-warning)"
+                                  : "var(--ti-border-subtle)",
                                 backgroundColor: "var(--ti-bg-elevated)",
                               }}
                             >
-                              <option value={1.5}>× 1.5</option>
-                              <option value={2}>× 2</option>
-                              <option value={3}>× 3</option>
-                              <option value={4}>× 4</option>
-                            </select>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[var(--ti-text-secondary)]">
+                                  <Sparkles className="h-3 w-3 text-[var(--ti-accent-primary)]" />
+                                  <span>
+                                    Suggested for +{Math.round(exactProfitFactor * 1000) / 10}%:{" "}
+                                    <strong className="font-mono-num text-[var(--ti-profit)]">
+                                      ×{recommendedMult.toFixed(2)}
+                                    </strong>
+                                  </span>
+                                </span>
+                                {!autoMatchMult && (
+                                  <button
+                                    type="button"
+                                    disabled={autoRunning}
+                                    onClick={() => {
+                                      setAutoMatchMult(true);
+                                      setMultInput(recommendedMult.toFixed(2));
+                                      setWarnDismissed(false);
+                                    }}
+                                    className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-[var(--ti-accent-primary)] hover:brightness-110 cursor-pointer disabled:opacity-50"
+                                    style={{
+                                      borderColor: "var(--ti-accent-primary)",
+                                      backgroundColor: "var(--ti-accent-glow)",
+                                    }}
+                                  >
+                                    Auto-Match ×{recommendedMult.toFixed(2)}
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                                    Raise Stake By (×)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    min="1.0"
+                                    max="50"
+                                    disabled={autoRunning}
+                                    value={multInput}
+                                    onChange={(e) => {
+                                      setAutoMatchMult(false);
+                                      setWarnDismissed(false);
+                                      setMultInput(e.target.value);
+                                    }}
+                                    className="font-mono-num w-full rounded-xl border px-3 py-1.5 font-bold outline-none focus:border-[#FF5416] disabled:opacity-60"
+                                    style={{
+                                      borderColor: isUnderCovered
+                                        ? "var(--ti-warning)"
+                                        : "var(--ti-border-strong)",
+                                      backgroundColor: "var(--ti-bg-surface)",
+                                    }}
+                                  />
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                                    Stop After
+                                  </label>
+                                  <select
+                                    disabled={autoRunning}
+                                    value={maxConsecLosses}
+                                    onChange={(e) => setMaxConsecLosses(Number(e.target.value))}
+                                    className="w-full rounded-xl border px-2.5 py-1.5 font-bold outline-none"
+                                    style={{
+                                      borderColor: "var(--ti-border-strong)",
+                                      backgroundColor: "var(--ti-bg-surface)",
+                                    }}
+                                  >
+                                    <option value={2}>2 losses</option>
+                                    <option value={3}>3 losses</option>
+                                    <option value={4}>4 losses</option>
+                                    <option value={5}>5 losses</option>
+                                    <option value={6}>6 losses</option>
+                                    <option value={8}>8 losses</option>
+                                  </select>
+                                </div>
+                              </div>
+
+                              <div className="font-mono-num text-[10.5px] text-[var(--ti-text-muted)]">
+                                Loss 1 recovery stake:{" "}
+                                <strong className="text-[var(--ti-text-primary)]">
+                                  ${step1CustomStake.toFixed(2)}
+                                </strong>{" "}
+                                &rarr; Win returns{" "}
+                                <strong
+                                  style={{
+                                    color: isUnderCovered ? "var(--ti-warning)" : "var(--ti-profit)",
+                                  }}
+                                >
+                                +${step1CustomProfit.toFixed(2)}
+                              </strong>{" "}
+                              vs -${baseStake.toFixed(2)} loss
+                            </div>
+
+                                {/* Lightweight Warning Pop-up when Multiplier < Exact Coverage */}
+                                {isUnderCovered && !warnDismissed && (
+                                  <div
+                                    role="alert"
+                                    className="rounded-xl border p-2.5 text-[11px] space-y-2 shadow-sm"
+                                    style={{
+                                      borderColor: "var(--ti-warning)",
+                                      backgroundColor: "var(--ti-warning-soft)",
+                                      color: "var(--ti-warning)",
+                                    }}
+                                  >
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                              <div className="leading-snug">
+                                <strong>Loss Not Fully Covered:</strong> At{" "}
+                                <span className="font-mono-num font-bold">
+                                  ×{activeRecoveryMult.toFixed(2)}
+                                </span>
+                                , winning{" "}
+                                <span className="font-mono-num font-bold">
+                                  +${step1CustomProfit.toFixed(2)}
+                                </span>{" "}
+                                leaves{" "}
+                                <span className="font-mono-num font-bold">
+                                  -${step1Shortfall.toFixed(2)}
+                                </span>{" "}
+                                uncovered. Need{" "}
+                                <span className="font-mono-num font-bold">
+                                  ×{recommendedMult.toFixed(2)}
+                                </span>{" "}
+                                for 1-win recovery.
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setWarnDismissed(true)}
+                                className="rounded-lg border px-2 py-1 text-[10px] font-bold opacity-85 hover:opacity-100 cursor-pointer"
+                                style={{ borderColor: "var(--ti-warning)" }}
+                              >
+                                Keep ×{activeRecoveryMult} anyway
+                              </button>
+                              <button
+                                type="button"
+                                disabled={autoRunning}
+                                onClick={() => {
+                                  setAutoMatchMult(true);
+                                  setMultInput(recommendedMult.toFixed(2));
+                                  setWarnDismissed(false);
+                                }}
+                                className="rounded-lg bg-[#FF5416] px-2.5 py-1 text-[10px] font-extrabold text-white cursor-pointer disabled:opacity-50"
+                              >
+                                Use Exact ×{recommendedMult.toFixed(2)}
+                              </button>
+                            </div>
                           </div>
-                          <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                              Stop After
-                            </label>
-                            <select
-                              disabled={autoRunning}
-                              value={maxConsecLosses}
-                              onChange={(e) => setMaxConsecLosses(Number(e.target.value))}
-                              className="w-full rounded-xl border px-2.5 py-1.5 font-bold outline-none"
-                              style={{
-                                borderColor: "var(--ti-border-strong)",
-                                backgroundColor: "var(--ti-bg-elevated)",
-                              }}
-                            >
-                              <option value={3}>3 losses</option>
-                              <option value={4}>4 losses</option>
-                              <option value={5}>5 losses</option>
-                              <option value={6}>6 losses</option>
-                              <option value={8}>8 losses</option>
-                            </select>
-                          </div>
+                          )}
                         </div>
                       )}
                     </div>
