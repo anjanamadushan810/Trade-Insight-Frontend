@@ -1,6 +1,7 @@
 import { apiFetch } from "@/services/apiClient";
 import { isLocalUiSandbox } from "@/services/derivOAuth";
 import {
+  computeMaxFeasibleSteps,
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
@@ -321,6 +322,20 @@ function startLocalSandboxBotLoop(
   );
   const suggestedMult = getSuggestedMultiplier(profitFactor);
   const useExactCumulative = payload.multiplier >= suggestedMult - 0.05;
+  const maxFeasibleForMartingale =
+    payload.strategy === "martingale"
+      ? computeMaxFeasibleSteps(
+          payload.stake,
+          payload.multiplier,
+          profitFactor,
+          useExactCumulative,
+          MAX_DERIV_STAKE
+        ).maxFeasibleSteps
+      : payload.max_steps;
+  const effectiveMaxSteps =
+    payload.strategy === "martingale"
+      ? Math.min(payload.max_steps, maxFeasibleForMartingale)
+      : payload.max_steps;
 
   const timer = setInterval(() => {
     const botState = useBotStore.getState().sessionsByBot[botSlug];
@@ -349,10 +364,10 @@ function startLocalSandboxBotLoop(
     if (trade.status === "won") {
       winsCount += 1;
       cumLoss = 0;
-      step = payload.strategy === "anti_martingale" ? Math.min(step + 1, payload.max_steps) : 0;
+      step = payload.strategy === "anti_martingale" ? Math.min(step + 1, effectiveMaxSteps) : 0;
     } else {
       cumLoss = Math.round((cumLoss + currentStake) * 100) / 100;
-      step = payload.strategy === "martingale" ? Math.min(step + 1, payload.max_steps) : 0;
+      step = payload.strategy === "martingale" ? Math.min(step + 1, effectiveMaxSteps) : 0;
     }
 
     netPnl = Math.round((netPnl + trade.profit) * 100) / 100;

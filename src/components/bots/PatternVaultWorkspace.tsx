@@ -19,6 +19,7 @@ import {
 import { executeInstantTrade, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
 import {
+  computeMaxFeasibleSteps,
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
@@ -386,10 +387,23 @@ export function PatternVaultWorkspace() {
   const multiplier = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
   const useExactCumulative =
     recoveryMode === "martingale" && multiplier >= suggestedMult - 0.05;
-  const maxSteps = Math.max(
+  const requestedMaxSteps = Math.max(
     1,
     Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(stepsInput) || 6))
   );
+  const maxSteps =
+    recoveryMode === "martingale"
+      ? Math.min(
+          requestedMaxSteps,
+          computeMaxFeasibleSteps(
+            baseStake,
+            multiplier,
+            profitFactor,
+            useExactCumulative,
+            MAX_DERIV_STAKE
+          ).maxFeasibleSteps
+        )
+      : requestedMaxSteps;
 
   useEffect(() => {
     if (autoMatchMult) {

@@ -19,8 +19,10 @@ import {
   type ContractKind,
 } from "@/services/botApi";
 import {
+  computeMaxFeasibleSteps,
   getContractProfitFactor,
   getSuggestedMultiplier,
+  MAX_DERIV_STAKE,
   MAX_RECOVERY_STEPS_UI,
 } from "@/lib/recoveryMath";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
@@ -200,10 +202,20 @@ export function BotAutoRunnerPanel({
         duration: parsedDur,
         duration_unit: durationUnit,
         multiplier: strategy === "fixed" ? 1.1 : Math.max(1.0, Math.min(50, parsedMult || suggestedMult)),
-        max_steps:
-          strategy === "fixed"
-            ? 1
-            : Math.max(1, Math.min(MAX_RECOVERY_STEPS_UI, Math.round(parsedSteps || 5))),
+        max_steps: (() => {
+          if (strategy === "fixed") return 1;
+          const requested = Math.max(1, Math.min(MAX_RECOVERY_STEPS_UI, Math.round(parsedSteps || 5)));
+          if (strategy !== "martingale") return requested;
+          const mult = Math.max(1.0, Math.min(50, parsedMult || suggestedMult));
+          const cap = computeMaxFeasibleSteps(
+            parsedStake,
+            mult,
+            profitFactor,
+            autoMatchMult || mult >= suggestedMult - 0.05,
+            MAX_DERIV_STAKE
+          ).maxFeasibleSteps;
+          return Math.min(requested, cap);
+        })(),
         barrier: needsBarrier ? String(activeBarrier) : undefined,
         confirm_real: isReal ? confirmReal : false,
       });

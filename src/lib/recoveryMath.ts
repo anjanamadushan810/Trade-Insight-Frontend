@@ -1,7 +1,7 @@
 import type { ContractKind } from "@/services/botApi";
 
 export const MAX_DERIV_STAKE = 5000;
-export const MAX_RECOVERY_STEPS_UI = 20;
+export const MAX_RECOVERY_STEPS_UI = 100;
 
 const OVER_FACTORS: Record<number, number> = {
   0: 0.07,
@@ -114,7 +114,7 @@ export function computeMaxFeasibleSteps(
   let prevStake = safeBase;
   let firstExceedingStake: number | null = null;
 
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < MAX_RECOVERY_STEPS_UI; i++) {
     const rawNext = useExactCumulative
       ? Math.ceil(((cumLoss + safeBase * safeFactor) / safeFactor) * 100) / 100
       : Math.round(prevStake * safeMult * 100) / 100;

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { executeInstantTrade, type ContractKind } from "@/services/botApi";
 import {
+  computeMaxFeasibleSteps,
   computeNextCumulativeRecoveryStake,
   getContractProfitFactor,
   getSuggestedMultiplier,
@@ -184,10 +185,26 @@ export function QuickDigitPadWorkspace() {
       : armedTile?.contractType ?? clickMode;
   const profitFactor = getContractProfitFactor(activeContractForCalc);
   const suggestedMult = getSuggestedMultiplier(profitFactor);
-  const maxSteps = Math.max(
+  const activeCustomMult = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
+  const activeUseExact =
+    strategy === "martingale" && (autoMatchMult || activeCustomMult >= suggestedMult - 0.05);
+  const requestedMaxSteps = Math.max(
     1,
     Math.min(MAX_RECOVERY_STEPS_UI, Math.round(Number(maxStepsInput) || 4))
   );
+  const maxSteps =
+    strategy === "martingale"
+      ? Math.min(
+          requestedMaxSteps,
+          computeMaxFeasibleSteps(
+            baseStake,
+            activeCustomMult,
+            profitFactor,
+            activeUseExact,
+            MAX_DERIV_STAKE
+          ).maxFeasibleSteps
+        )
+      : requestedMaxSteps;
 
   useEffect(() => {
     if (autoMatchMult) {
