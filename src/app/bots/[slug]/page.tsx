@@ -10,6 +10,7 @@ import { StrategyBotWorkspace } from "@/components/bots/StrategyBotWorkspace";
 import { GrowthEngineWorkspace } from "@/components/bots/GrowthEngineWorkspace";
 import { CloudPilotWorkspace } from "@/components/bots/CloudPilotWorkspace";
 import { QuickDigitPadWorkspace } from "@/components/bots/QuickDigitPadWorkspace";
+import { PrecisionStrikeWorkspace } from "@/components/bots/PrecisionStrikeWorkspace";
 
 export default async function BotWorkspacePage({
   params,
@@ -26,7 +27,7 @@ export default async function BotWorkspacePage({
   if (slug === "digit-pad") return <QuickDigitPadWorkspace />;
   if (slug === "twin-execution") return <TwinExecutionWorkspace />;
   if (slug === "strategy-vault") return <StrategyBotWorkspace mode="strategy-vault" />;
-  if (slug === "precision-strike") return <StrategyBotWorkspace mode="precision-strike" />;
+  if (slug === "precision-strike") return <PrecisionStrikeWorkspace />;
   if (slug === "precision-classic") return <StrategyBotWorkspace mode="precision-classic" />;
   if (slug === "growth-engine") return <GrowthEngineWorkspace />;
   if (slug === "cloud-pilot") return <CloudPilotWorkspace />;
