@@ -150,8 +150,8 @@ function buildSimulatedTrade(
       payoutFactor = payload.sim_payout_factor ?? 0.35;
       break;
     default:
-      won = Math.random() < 0.54;
-      payoutFactor = 0.85;
+      won = Math.random() < (payload.sim_win_prob ?? 0.54);
+      payoutFactor = payload.sim_payout_factor ?? 0.85;
       break;
   }
 
