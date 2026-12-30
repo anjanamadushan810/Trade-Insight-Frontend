@@ -130,399 +130,401 @@ export function GrowthEngineWorkspace() {
   const activeSymbol = getSymbolForVol(tickSpeed, volBase);
   const isReal = user?.active_account?.account_type === "real";
 
-    useEffect(() => {
-      if (symbol !== activeSymbol) {
-        publicMarketSocket.changeSymbol(activeSymbol);
+  useEffect(() => {
+    if (symbol !== activeSymbol) {
+      publicMarketSocket.changeSymbol(activeSymbol);
+    }
+  }, [activeSymbol, symbol]);
+
+  const baseStake = Math.max(0.35, Number(stakeInput) || 1);
+  const tpPerTrade = Math.max(0.01, Number(tpPerTradeInput) || 0.1);
+  const sessionTp = Math.max(0.5, Number(sessionTpInput) || 5);
+  const sessionSl = Math.max(0.5, Number(sessionSlInput) || 20);
+
+  // Exact Compounding Math: Ticks Needed & Expected Payout
+  const ticksNeeded = useMemo(() => {
+    const ratio = 1 + tpPerTrade / baseStake;
+    if (ratio <= 1) return 1;
+    return Math.max(1, Math.ceil(Math.log(ratio) / Math.log(1 + growthRate)));
+  }, [tpPerTrade, baseStake, growthRate]);
+
+  const targetPayout = useMemo(
+    () => Math.round(baseStake * Math.pow(1 + growthRate, ticksNeeded) * 100) / 100,
+    [baseStake, growthRate, ticksNeeded]
+  );
+
+  // Live Accumulator Barrier Calibration & Breach Streak Analytics from Real Ticks
+  const analytics = useMemo(() => {
+    const fallbackHold = TARGET_SURVIVAL_BY_RATE[growthRate] ?? 0.9735;
+    if (ticksHistory.length < 10) {
+      return {
+        barrierPct: 0.05,
+        holdPerTickPct: Math.round(fallbackHold * 10000) / 100,
+        winChancePct: Math.round(Math.pow(fallbackHold, ticksNeeded) * 100),
+        currentStreak: 0,
+        medianStreak: 20,
+        longEnoughCount: 0,
+        totalStreaks: 0,
+        lastMoveRatioPct: 0,
+        justBreached: false,
+        moveBars: [] as Array<{ ratioPct: number; breached: boolean }>,
+        streakBars: [] as Array<{ len: number; enough: boolean }>,
+        chartPoints: [] as Array<{
+          x: number;
+          y: number;
+          quote: number;
+          upperY: number;
+          lowerY: number;
+          breached: boolean;
+        }>,
+        svgSpotTop: 0,
+        svgSpotBottom: 0,
+        latestY: 110,
+        upperNextY: 75,
+        lowerNextY: 145,
+        spotDelta: 0,
+      };
+    }
+
+    const quotes = ticksHistory.map((t) => t.quote);
+    const absMovesPct: number[] = [];
+    for (let i = 1; i < quotes.length; i++) {
+      const prev = quotes[i - 1] || 1;
+      absMovesPct.push((Math.abs(quotes[i] - prev) / prev) * 100);
+    }
+
+    const sorted = [...absMovesPct].sort((a, b) => a - b);
+    const quantileIdx = Math.min(
+      sorted.length - 1,
+      Math.max(0, Math.floor(sorted.length * fallbackHold))
+    );
+    const barrierPct = Math.max(0.005, sorted[quantileIdx] || 0.045);
+
+    // Evaluate breach per tick across recent sample (last 350 moves)
+    const evalSample = absMovesPct.slice(-350);
+    let holds = 0;
+    const completedStreaks: number[] = [];
+    let runningStreak = 0;
+    for (const m of evalSample) {
+      if (m <= barrierPct) {
+        holds += 1;
+        runningStreak += 1;
+      } else {
+        completedStreaks.push(runningStreak);
+        runningStreak = 0;
       }
-    }, [activeSymbol, symbol]);
+    }
 
-    const baseStake = Math.max(0.35, Number(stakeInput) || 1);
-    const tpPerTrade = Math.max(0.01, Number(tpPerTradeInput) || 0.1);
-    const sessionTp = Math.max(0.5, Number(sessionTpInput) || 5);
-    const sessionSl = Math.max(0.5, Number(sessionSlInput) || 20);
-
-    // Exact Compounding Math: Ticks Needed & Expected Payout
-    const ticksNeeded = useMemo(() => {
-      const ratio = 1 + tpPerTrade / baseStake;
-      if (ratio <= 1) return 1;
-      return Math.max(1, Math.ceil(Math.log(ratio) / Math.log(1 + growthRate)));
-    }, [tpPerTrade, baseStake, growthRate]);
-
-    const targetPayout = useMemo(
-      () => Math.round(baseStake * Math.pow(1 + growthRate, ticksNeeded) * 100) / 100,
-      [baseStake, growthRate, ticksNeeded]
+    const holdProb = evalSample.length > 0 ? holds / evalSample.length : fallbackHold;
+    const holdPerTickPct = Math.round(holdProb * 10000) / 100;
+    const winChancePct = Math.max(
+      1,
+      Math.min(99, Math.round(Math.pow(holdProb, ticksNeeded) * 100))
     );
 
-    // Live Accumulator Barrier Calibration & Breach Streak Analytics from Real Ticks
-    const analytics = useMemo(() => {
-      const fallbackHold = TARGET_SURVIVAL_BY_RATE[growthRate] ?? 0.9735;
-      if (ticksHistory.length < 10) {
-        return {
-          barrierPct: 0.05,
-          holdPerTickPct: Math.round(fallbackHold * 10000) / 100,
-          winChancePct: Math.round(Math.pow(fallbackHold, ticksNeeded) * 100),
-          currentStreak: 0,
-          medianStreak: 20,
-          longEnoughCount: 0,
-          totalStreaks: 0,
-          lastMoveRatioPct: 0,
-          justBreached: false,
-          moveBars: [] as Array<{ ratioPct: number; breached: boolean }>,
-          streakBars: [] as Array<{ len: number; enough: boolean }>,
-          chartPoints: [] as Array<{
-            x: number;
-            y: number;
-            quote: number;
-            upperY: number;
-            lowerY: number;
-            breached: boolean;
-          }>,
-          svgSpotTop: 0,
-          svgSpotBottom: 0,
-          latestY: 110,
-          upperNextY: 75,
-          lowerNextY: 145,
-          spotDelta: 0,
-        };
-      }
+    const allStreaksForMedian = [...completedStreaks, runningStreak].filter((s) => s > 0);
+    const sortedStreaks = [...allStreaksForMedian].sort((a, b) => a - b);
+    const medianStreak =
+      sortedStreaks.length > 0 ? sortedStreaks[Math.floor(sortedStreaks.length / 2)] : runningStreak;
 
-      const quotes = ticksHistory.map((t) => t.quote);
-      const absMovesPct: number[] = [];
-      for (let i = 1; i < quotes.length; i++) {
-        const prev = quotes[i - 1] || 1;
-        absMovesPct.push((Math.abs(quotes[i] - prev) / prev) * 100);
-      }
+    const streakBars = completedStreaks.slice(-38).map((len) => ({
+      len,
+      enough: len >= ticksNeeded,
+    }));
+    const longEnoughCount = streakBars.filter((b) => b.enough).length;
 
-      const sorted = [...absMovesPct].sort((a, b) => a - b);
-      const quantileIdx = Math.min(
-        sorted.length - 1,
-        Math.max(0, Math.floor(sorted.length * fallbackHold))
-      );
-      const barrierPct = Math.max(0.005, sorted[quantileIdx] || 0.045);
+    const moveBars = evalSample.slice(-36).map((m) => ({
+      ratioPct: Math.min(160, Math.round((m / barrierPct) * 100)),
+      breached: m > barrierPct,
+    }));
+    const lastMove = evalSample[evalSample.length - 1] ?? 0;
+    const lastMoveRatioPct = Math.round((lastMove / barrierPct) * 100);
+    const justBreached = lastMove > barrierPct;
 
-      // Evaluate breach per tick across recent sample (last 350 moves)
-      const evalSample = absMovesPct.slice(-350);
-      let holds = 0;
-      const completedStreaks: number[] = [];
-      let runningStreak = 0;
-      for (const m of evalSample) {
-        if (m <= barrierPct) {
-          holds += 1;
-          runningStreak += 1;
-        } else {
-          completedStreaks.push(runningStreak);
-          runningStreak = 0;
-        }
-      }
+    // Build SVG Coordinates for last 46 ticks
+    const chartWindow = quotes.slice(-46);
+    const width = 720;
+    const height = 220;
+    const padX = 16;
+    const rightCorridorPad = 62;
+    const padY = 18;
+    const plotW = width - padX - rightCorridorPad;
 
-      const holdProb = evalSample.length > 0 ? holds / evalSample.length : fallbackHold;
-      const holdPerTickPct = Math.round(holdProb * 10000) / 100;
-      const winChancePct = Math.max(
-        1,
-        Math.min(99, Math.round(Math.pow(holdProb, ticksNeeded) * 100))
-      );
+    let minVal = Math.min(...chartWindow);
+    let maxVal = Math.max(...chartWindow);
+    for (const q of chartWindow) {
+      const band = q * (barrierPct / 100);
+      minVal = Math.min(minVal, q - band);
+      maxVal = Math.max(maxVal, q + band);
+    }
+    const span = maxVal - minVal || 0.0001;
+    const toY = (val: number) =>
+      height - padY - ((val - minVal) / span) * (height - padY * 2);
 
-      const allStreaksForMedian = [...completedStreaks, runningStreak].filter((s) => s > 0);
-      const sortedStreaks = [...allStreaksForMedian].sort((a, b) => a - b);
-      const medianStreak =
-        sortedStreaks.length > 0 ? sortedStreaks[Math.floor(sortedStreaks.length / 2)] : runningStreak;
+    const chartPoints = chartWindow.map((q, idx) => {
+      const x = padX + (idx / Math.max(1, chartWindow.length - 1)) * plotW;
+      const prev = idx > 0 ? chartWindow[idx - 1] : q;
+      const band = prev * (barrierPct / 100);
+      const breached = idx > 0 && Math.abs(q - prev) > band;
+      return {
+        x,
+        y: toY(q),
+        quote: q,
+        upperY: toY(prev + band),
+        lowerY: toY(prev - band),
+        breached,
+      };
+    });
 
-      const streakBars = completedStreaks.slice(-38).map((len) => ({
-        len,
-        enough: len >= ticksNeeded,
-      }));
-      const longEnoughCount = streakBars.filter((b) => b.enough).length;
+    const latestQuote = chartWindow[chartWindow.length - 1] ?? 0;
+    const latestBand = latestQuote * (barrierPct / 100);
+    const spotDelta =
+      chartWindow.length >= 2 ? latestQuote - chartWindow[chartWindow.length - 2] : 0;
 
-      const moveBars = evalSample.slice(-36).map((m) => ({
-        ratioPct: Math.min(160, Math.round((m / barrierPct) * 100)),
-        breached: m > barrierPct,
-      }));
-      const lastMove = evalSample[evalSample.length - 1] ?? 0;
-      const lastMoveRatioPct = Math.round((lastMove / barrierPct) * 100);
-      const justBreached = lastMove > barrierPct;
+    return {
+      barrierPct,
+      holdPerTickPct,
+      winChancePct,
+      currentStreak: runningStreak,
+      medianStreak,
+      longEnoughCount,
+      totalStreaks: streakBars.length,
+      lastMoveRatioPct,
+      justBreached,
+      moveBars,
+      streakBars,
+      chartPoints,
+      svgSpotTop: maxVal,
+      svgSpotBottom: minVal,
+      latestY: toY(latestQuote),
+      upperNextY: toY(latestQuote + latestBand),
+      lowerNextY: toY(latestQuote - latestBand),
+      spotDelta,
+    };
+  }, [ticksHistory, growthRate, ticksNeeded]);
 
-      // Build SVG Coordinates for last 46 ticks
-      const chartWindow = quotes.slice(-46);
-      const width = 720;
-      const height = 220;
-      const padX = 16;
-      const rightCorridorPad = 62;
-      const padY = 18;
-      const plotW = width - padX - rightCorridorPad;
+  function pushLog(text: string, tone: ActivityLogRow["tone"] = "info") {
+    setActivityLogs((prev) => [
+      {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        time: new Date().toLocaleTimeString([], { hour12: false }),
+        text,
+        tone,
+      },
+      ...prev.slice(0, 49),
+    ]);
+  }
 
-      let minVal = Math.min(...chartWindow);
-      let maxVal = Math.max(...chartWindow);
-      for (const q of chartWindow) {
-        const band = q * (barrierPct / 100);
-        minVal = Math.min(minVal, q - band);
-        maxVal = Math.max(maxVal, q + band);
-      }
-      const span = maxVal - minVal || 0.0001;
-      const toY = (val: number) =>
-        height - padY - ((val - minVal) / span) * (height - padY * 2);
+  function stepStake(delta: number) {
+    const next = Math.max(0.35, Math.round((baseStake + delta) * 100) / 100);
+    setStakeInput(Number.isInteger(next) ? String(next) : next.toFixed(2));
+  }
 
-      const chartPoints = chartWindow.map((q, idx) => {
-        const x = padX + (idx / Math.max(1, chartWindow.length - 1)) * plotW;
-        const prev = idx > 0 ? chartWindow[idx - 1] : q;
-        const band = prev * (barrierPct / 100);
-        const breached = idx > 0 && Math.abs(q - prev) > band;
-        return {
-          x,
-          y: toY(q),
-          quote: q,
-          upperY: toY(prev + band),
-          lowerY: toY(prev - band),
-          breached,
-        };
+  function applyTpRatio(pct: number) {
+    const val = Math.max(0.01, Math.round(baseStake * pct * 100) / 100);
+    setTpPerTradeInput(val.toFixed(2));
+  }
+
+  async function executeAccuContract(isAuto: boolean) {
+    if (busy) return;
+    if (!user) {
+      setAutoRunning(false);
+      autoStateRef.current.running = false;
+      connectModalRef.current?.();
+      return;
+    }
+    if (isReal && !confirmReal) {
+      setAutoRunning(false);
+      autoStateRef.current.running = false;
+      setStatusBanner("Confirm real-account execution checkbox first.");
+      return;
+    }
+
+    const stakeToUse = isAuto
+      ? Math.min(500, Math.max(0.35, autoStateRef.current.currentStake))
+      : baseStake;
+
+    setBusy(true);
+    setStatusBanner(null);
+    try {
+      const trade = await executeInstantTrade({
+        market: activeSymbol,
+        contract_type: "ACCU",
+        stake: stakeToUse,
+        growth_rate: growthRate,
+        confirm_real: isReal ? confirmReal : false,
+        bot_slug: "growth-engine",
       });
 
-      const latestQuote = chartWindow[chartWindow.length - 1] ?? 0;
-      const latestBand = latestQuote * (barrierPct / 100);
-      const spotDelta =
-        chartWindow.length >= 2 ? latestQuote - chartWindow[chartWindow.length - 2] : 0;
+      const won = trade.status === "won";
+      const nextPnl = Math.round((autoStateRef.current.sessionPnl + trade.profit) * 100) / 100;
+      autoStateRef.current.sessionPnl = nextPnl;
+      setSessionPnl(nextPnl);
 
-      return {
-        barrierPct,
-        holdPerTickPct,
-        winChancePct,
-        currentStreak: runningStreak,
-        medianStreak,
-        longEnoughCount,
-        totalStreaks: streakBars.length,
-        lastMoveRatioPct,
-        justBreached,
-        moveBars,
-        streakBars,
-        chartPoints,
-        svgSpotTop: maxVal,
-        svgSpotBottom: minVal,
-        latestY: toY(latestQuote),
-        upperNextY: toY(latestQuote + latestBand),
-        lowerNextY: toY(latestQuote - latestBand),
-        spotDelta,
-      };
-    }, [ticksHistory, growthRate, ticksNeeded]);
-
-    function pushLog(text: string, tone: ActivityLogRow["tone"] = "info") {
-      setActivityLogs((prev) => [
-        {
-          id: Date.now() + Math.floor(Math.random() * 1000),
-          time: new Date().toLocaleTimeString([], { hour12: false }),
-          text,
-          tone,
-        },
-        ...prev.slice(0, 49),
-      ]);
-    }
-
-    function stepStake(delta: number) {
-      const next = Math.max(0.35, Math.round((baseStake + delta) * 100) / 100);
-      setStakeInput(Number.isInteger(next) ? String(next) : next.toFixed(2));
-    }
-
-    function applyTpRatio(pct: number) {
-      const val = Math.max(0.01, Math.round(baseStake * pct * 100) / 100);
-      setTpPerTradeInput(val.toFixed(2));
-    }
-
-    async function executeAccuContract(isAuto: boolean) {
-      if (busy) return;
-      if (!user) {
-        setAutoRunning(false);
-        autoStateRef.current.running = false;
-        connectModalRef.current?.();
-        return;
-      }
-      if (isReal && !confirmReal) {
-        setAutoRunning(false);
-        autoStateRef.current.running = false;
-        setStatusBanner("Confirm real-account execution checkbox first.");
-        return;
-      }
-
-      const stakeToUse = isAuto
-        ? Math.min(500, Math.max(0.35, autoStateRef.current.currentStake))
-        : baseStake;
-
-      setBusy(true);
-      setStatusBanner(null);
-      try {
-        const trade = await executeInstantTrade({
-          market: activeSymbol,
-          contract_type: "ACCU",
-          stake: stakeToUse,
-          growth_rate: growthRate,
-          confirm_real: isReal ? confirmReal : false,
-          bot_slug: "growth-engine",
-        });
-
-        const won = trade.status === "won";
-        const nextPnl = Math.round((autoStateRef.current.sessionPnl + trade.profit) * 100) / 100;
-        autoStateRef.current.sessionPnl = nextPnl;
-        setSessionPnl(nextPnl);
-
-        if (won) {
-          autoStateRef.current.consecLosses = 0;
-          autoStateRef.current.currentStake = baseStake;
+      if (won) {
+        autoStateRef.current.consecLosses = 0;
+        autoStateRef.current.currentStake = baseStake;
+      } else {
+        const nextLosses = autoStateRef.current.consecLosses + 1;
+        autoStateRef.current.consecLosses = nextLosses;
+        if (isAuto && lossAction === "recovery") {
+          autoStateRef.current.currentStake = Math.min(
+            500,
+            Math.round(autoStateRef.current.currentStake * recoveryMult * 100) / 100
+          );
         } else {
-          const nextLosses = autoStateRef.current.consecLosses + 1;
-          autoStateRef.current.consecLosses = nextLosses;
-          if (isAuto && lossAction === "recovery") {
-            autoStateRef.current.currentStake = Math.min(
-              500,
-              Math.round(autoStateRef.current.currentStake * recoveryMult * 100) / 100
-            );
-          } else {
-            autoStateRef.current.currentStake = baseStake;
-          }
+          autoStateRef.current.currentStake = baseStake;
         }
-
-        const row: SessionAccuTrade = {
-          id: trade.id,
-          time: new Date().toLocaleTimeString([], { hour12: false }),
-          market: activeSymbol,
-          stake: stakeToUse,
-          ticks: won ? ticksNeeded : Math.max(1, ticksNeeded - 1),
-          profit: trade.profit,
-          won,
-        };
-        setSessionTrades((prev) => [row, ...prev.slice(0, 49)]);
-
-        addConsoleEntry({
-          level: won ? "success" : "warn",
-          category: "trades",
-        message: `Growth Engine ACCU (${Math.round(growthRate * 100)}% · ${activeSymbol}) ${won ? "WON" : "LOST"
-            }: ${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)}`,
-        });
-            `${won ? "WON" : "LOST"} ${activeSymbol} (${Math.round(growthRate * 100)}%) · Stake $${stakeToUse.toFixed(
-              2
-            )} -> ${trade.profit >= 0 ? "+" : "-"}$${Math.abs(trade.profit).toFixed(2)}`,
-            won ? "win" : "loss"
-          );
-
-        setStatusBanner(
-          `${won ? "WON" : "LOST"} #${trade.deriv_contract_id}: ${trade.profit >= 0 ? "+" : ""
-          }$${trade.profit.toFixed(2)}`
-        );
-
-        if (isAuto && autoStateRef.current.running) {
-          if (nextPnl >= sessionTp) {
-            setAutoRunning(false);
-            autoStateRef.current.running = false;
-            pushLog(`Auto Bot stopped: Target Profit (+$${sessionTp.toFixed(2)}) reached.`, "win");
-          } else if (nextPnl <= -sessionSl) {
-            setAutoRunning(false);
-            autoStateRef.current.running = false;
-            pushLog(`Auto Bot stopped: Stop Loss (-$${sessionSl.toFixed(2)}) triggered.`, "warn");
-          } else if (autoStateRef.current.consecLosses >= maxConsecLosses) {
-            setAutoRunning(false);
-            autoStateRef.current.running = false;
-            pushLog(
-              `Auto Bot stopped safely after ${maxConsecLosses} consecutive losses.`,
-              "warn"
-            );
-          }
-        }
-      } catch (err) {
-        setAutoRunning(false);
-        autoStateRef.current.running = false;
-        const errText = err instanceof Error ? err.message : "Accumulator trade failed";
-        setStatusBanner(errText);
-        pushLog(errText, "warn");
-      } finally {
-        setBusy(false);
       }
+
+      const row: SessionAccuTrade = {
+        id: trade.id,
+        time: new Date().toLocaleTimeString([], { hour12: false }),
+        market: activeSymbol,
+        stake: stakeToUse,
+        ticks: won ? ticksNeeded : Math.max(1, ticksNeeded - 1),
+        profit: trade.profit,
+        won,
+      };
+      setSessionTrades((prev) => [row, ...prev.slice(0, 49)]);
+
+      addConsoleEntry({
+        level: won ? "success" : "warn",
+        category: "trades",
+        message: `Growth Engine ACCU (${Math.round(growthRate * 100)}% · ${activeSymbol}) ${won ? "WON" : "LOST"
+          }: ${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)}`,
+      });
+
+      pushLog(
+        `${won ? "WON" : "LOST"} ${activeSymbol} (${Math.round(growthRate * 100)}%) · Stake $${stakeToUse.toFixed(
+          2
+        )} -> ${trade.profit >= 0 ? "+" : "-"}$${Math.abs(trade.profit).toFixed(2)}`,
+        won ? "win" : "loss"
+      );
+
+      setStatusBanner(
+        `${won ? "WON" : "LOST"} #${trade.deriv_contract_id}: ${trade.profit >= 0 ? "+" : ""
+        }$${trade.profit.toFixed(2)}`
+      );
+
+      if (isAuto && autoStateRef.current.running) {
+        if (nextPnl >= sessionTp) {
+          setAutoRunning(false);
+          autoStateRef.current.running = false;
+          pushLog(`Auto Bot stopped: Target Profit (+$${sessionTp.toFixed(2)}) reached.`, "win");
+        } else if (nextPnl <= -sessionSl) {
+          setAutoRunning(false);
+          autoStateRef.current.running = false;
+          pushLog(`Auto Bot stopped: Stop Loss (-$${sessionSl.toFixed(2)}) triggered.`, "warn");
+        } else if (autoStateRef.current.consecLosses >= maxConsecLosses) {
+          setAutoRunning(false);
+          autoStateRef.current.running = false;
+          pushLog(
+            `Auto Bot stopped safely after ${maxConsecLosses} consecutive losses.`,
+            "warn"
+          );
+        }
+      }
+    } catch (err) {
+      setAutoRunning(false);
+      autoStateRef.current.running = false;
+      const errText = err instanceof Error ? err.message : "Accumulator trade failed";
+      setStatusBanner(errText);
+      pushLog(errText, "warn");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  executeRef.current = executeAccuContract;
+
+  // Auto Bot Tick/Entry Trigger Engine
+  useEffect(() => {
+    if (!autoRunning) return;
+
+    if (entryTiming === "straight") {
+      const timer = setInterval(() => {
+        if (!autoStateRef.current.running) return;
+        void executeRef.current?.(true);
+      }, 2400);
+      return () => clearInterval(timer);
     }
 
-      executeRef.current = executeAccuContract;
+    const latestTick = ticksHistory[ticksHistory.length - 1];
+    if (!latestTick || latestTick.ts <= lastProcessedTickTsRef.current) return;
+    lastProcessedTickTsRef.current = latestTick.ts;
 
-      // Auto Bot Tick/Entry Trigger Engine
-      useEffect(() => {
-        if (!autoRunning) return;
+    if (entryTiming === "after_breach" && analytics.justBreached) {
+      void executeRef.current?.(true);
+    } else if (entryTiming === "streak_3" && analytics.currentStreak >= 3) {
+      void executeRef.current?.(true);
+    }
+  }, [autoRunning, entryTiming, ticksHistory, analytics.justBreached, analytics.currentStreak]);
 
-        if (entryTiming === "straight") {
-          const timer = setInterval(() => {
-            if (!autoStateRef.current.running) return;
-            void executeRef.current?.(true);
-          }, 2400);
-          return () => clearInterval(timer);
-        }
+  function handleStartAuto(openConnectModal: () => void) {
+    if (!user) {
+      openConnectModal();
+      return;
+    }
+    if (isReal && !confirmReal) {
+      setStatusBanner("Confirm real-account execution checkbox first.");
+      return;
+    }
+    autoStateRef.current = {
+      running: true,
+      currentStake: baseStake,
+      consecLosses: 0,
+      sessionPnl: autoStateRef.current.sessionPnl,
+    };
+    const latest = ticksHistory[ticksHistory.length - 1];
+    lastProcessedTickTsRef.current = latest?.ts ?? Date.now();
+    setAutoRunning(true);
+    pushLog(
+      `Auto Growth Engine started (${activeSymbol} · ${Math.round(growthRate * 100)}% · ${entryTiming})`,
+      "info"
+    );
+    if (entryTiming === "straight") {
+      void executeAccuContract(true);
+    }
+  }
 
-        const latestTick = ticksHistory[ticksHistory.length - 1];
-        if (!latestTick || latestTick.ts <= lastProcessedTickTsRef.current) return;
-        lastProcessedTickTsRef.current = latestTick.ts;
+  function handleStopAuto() {
+    autoStateRef.current.running = false;
+    setAutoRunning(false);
+    pushLog("Auto Growth Engine stopped manually.", "warn");
+  }
 
-        if (entryTiming === "after_breach" && analytics.justBreached) {
-          void executeRef.current?.(true);
-        } else if (entryTiming === "streak_3" && analytics.currentStreak >= 3) {
-          void executeRef.current?.(true);
-        }
-      }, [autoRunning, entryTiming, ticksHistory, analytics.justBreached, analytics.currentStreak]);
+  function handleResetSession() {
+    handleStopAuto();
+    autoStateRef.current.sessionPnl = 0;
+    autoStateRef.current.consecLosses = 0;
+    autoStateRef.current.currentStake = baseStake;
+    setSessionPnl(0);
+    setSessionTrades([]);
+    setStatusBanner(null);
+    pushLog("Session counters cleared.", "info");
+  }
 
-      function handleStartAuto(openConnectModal: () => void) {
-        if (!user) {
-          openConnectModal();
-          return;
-        }
-        if (isReal && !confirmReal) {
-          setStatusBanner("Confirm real-account execution checkbox first.");
-          return;
-        }
-          autoStateRef.current = {
-            running: true,
-            currentStake: baseStake,
-            consecLosses: 0,
-            sessionPnl: autoStateRef.current.sessionPnl,
-          };
-          const latest = ticksHistory[ticksHistory.length - 1];
-          lastProcessedTickTsRef.current = latest?.ts ?? Date.now();
-          setAutoRunning(true);
-          pushLog(
-            `Auto Growth Engine started (${activeSymbol} · ${Math.round(growthRate * 100)}% · ${entryTiming})`,
-            "info"
-          );
-          if (entryTiming === "straight") {
-            void executeAccuContract(true);
-          }
-        }
+  const winsTotal = sessionTrades.filter((t) => t.won).length;
+  const sessionWinRate =
+    sessionTrades.length > 0 ? Math.round((winsTotal / sessionTrades.length) * 100) : 0;
 
-        function handleStopAuto() {
-          autoStateRef.current.running = false;
-          setAutoRunning(false);
-          pushLog("Auto Growth Engine stopped manually.", "warn");
-        }
+  const lineSvgPath = analytics.chartPoints
+    .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(" ");
+  const areaSvgPath =
+    analytics.chartPoints.length >= 2
+      ? `${lineSvgPath} L${analytics.chartPoints[analytics.chartPoints.length - 1].x.toFixed(
+        1
+      )},202 L${analytics.chartPoints[0].x.toFixed(1)},202 Z`
+      : "";
+  const latestPt = analytics.chartPoints[analytics.chartPoints.length - 1];
 
-        function handleResetSession() {
-          handleStopAuto();
-          autoStateRef.current.sessionPnl = 0;
-          autoStateRef.current.consecLosses = 0;
-          autoStateRef.current.currentStake = baseStake;
-          setSessionPnl(0);
-          setSessionTrades([]);
-          setStatusBanner(null);
-          pushLog("Session counters cleared.", "info");
-        }
-
-        const winsTotal = sessionTrades.filter((t) => t.won).length;
-        const sessionWinRate =
-          sessionTrades.length > 0 ? Math.round((winsTotal / sessionTrades.length) * 100) : 0;
-
-        const lineSvgPath = analytics.chartPoints
-          .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-          .join(" ");
-        const areaSvgPath =
-          analytics.chartPoints.length >= 2
-            ? `${lineSvgPath} L${analytics.chartPoints[analytics.chartPoints.length - 1].x.toFixed(
-              1
-            )},202 L${analytics.chartPoints[0].x.toFixed(1)},202 Z`
-            : "";
-        const latestPt = analytics.chartPoints[analytics.chartPoints.length - 1];
-
+  return (
+    <WorkspaceShell>
+      {({ openConnectModal }) => {
+        connectModalRef.current = openConnectModal;
         return (
-          <WorkspaceShell>
-                        {({ openConnectModal }) => {
-                          connectModalRef.current = openConnectModal;
-                          return (
           <div className="space-y-5">
             {/* Top Brand Header + All-Time & Rotating Luminous Session HUD */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -621,15 +623,15 @@ export function GrowthEngineWorkspace() {
                         style={
                           active
                             ? {
-                                borderColor: "#FF5416",
-                                backgroundColor: "var(--ti-accent-glow)",
-                                color: "var(--ti-accent-primary)",
-                              }
+                              borderColor: "#FF5416",
+                              backgroundColor: "var(--ti-accent-glow)",
+                              color: "var(--ti-accent-primary)",
+                            }
                             : {
-                                borderColor: "var(--ti-border-subtle)",
-                                backgroundColor: "var(--ti-bg-elevated)",
-                                color: "var(--ti-text-secondary)",
-                              }
+                              borderColor: "var(--ti-border-subtle)",
+                              backgroundColor: "var(--ti-bg-elevated)",
+                              color: "var(--ti-text-secondary)",
+                            }
                         }
                       >
                         {v.label}
@@ -707,10 +709,10 @@ export function GrowthEngineWorkspace() {
                       style={
                         execTab === "manual"
                           ? {
-                              backgroundColor: "var(--ti-bg-surface)",
-                              color: "var(--ti-text-primary)",
-                              boxShadow: "var(--ti-shadow-card)",
-                            }
+                            backgroundColor: "var(--ti-bg-surface)",
+                            color: "var(--ti-text-primary)",
+                            boxShadow: "var(--ti-shadow-card)",
+                          }
                           : { color: "var(--ti-text-secondary)" }
                       }
                     >
@@ -795,15 +797,15 @@ export function GrowthEngineWorkspace() {
                             style={
                               active
                                 ? {
-                                    borderColor: "#FF5416",
-                                    backgroundColor: "#FF5416",
-                                    color: "#ffffff",
-                                  }
+                                  borderColor: "#FF5416",
+                                  backgroundColor: "#FF5416",
+                                  color: "#ffffff",
+                                }
                                 : {
-                                    borderColor: "var(--ti-border-subtle)",
-                                    backgroundColor: "var(--ti-bg-elevated)",
-                                    color: "var(--ti-text-secondary)",
-                                  }
+                                  borderColor: "var(--ti-border-subtle)",
+                                  backgroundColor: "var(--ti-bg-elevated)",
+                                  color: "var(--ti-text-secondary)",
+                                }
                             }
                           >
                             {Math.round(rate * 100)}%
@@ -1197,10 +1199,10 @@ export function GrowthEngineWorkspace() {
                       style={
                         ledgerTab === "trades"
                           ? {
-                              backgroundColor: "var(--ti-bg-surface)",
-                              color: "var(--ti-text-primary)",
-                              boxShadow: "var(--ti-shadow-card)",
-                            }
+                            backgroundColor: "var(--ti-bg-surface)",
+                            color: "var(--ti-text-primary)",
+                            boxShadow: "var(--ti-shadow-card)",
+                          }
                           : { color: "var(--ti-text-secondary)" }
                       }
                     >
@@ -1213,10 +1215,10 @@ export function GrowthEngineWorkspace() {
                       style={
                         ledgerTab === "activity"
                           ? {
-                              backgroundColor: "var(--ti-bg-surface)",
-                              color: "var(--ti-accent-primary)",
-                              boxShadow: "var(--ti-shadow-card)",
-                            }
+                            backgroundColor: "var(--ti-bg-surface)",
+                            color: "var(--ti-accent-primary)",
+                            boxShadow: "var(--ti-shadow-card)",
+                          }
                           : { color: "var(--ti-text-secondary)" }
                       }
                     >
@@ -1643,8 +1645,8 @@ export function GrowthEngineWorkspace() {
 
             <TradeJournalPanel botSlug="growth-engine" botTitle="Growth Engine" />
           </div>
-                    );
+        );
       }}
-                  </WorkspaceShell>
-                  );
+    </WorkspaceShell>
+  );
 }

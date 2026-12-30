@@ -8,7 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
-import { StrategyVaultWorkspace } from "@/components/bots/StrategyVaultWorkspace";
+import { PatternVaultWorkspace } from "@/components/bots/PatternVaultWorkspace";
 import { BotAutoRunnerPanel, type RecoveryStrategy } from "@/components/trading/BotAutoRunnerPanel";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
@@ -66,7 +66,7 @@ const MODE_INFO: Record<
 
 export function StrategyBotWorkspace({ mode }: { mode: BotMode }) {
   if (mode === "strategy-vault") {
-    return <StrategyVaultWorkspace />;
+    return <PatternVaultWorkspace />;
   }
 
   return <PrecisionStrategyInner mode={mode} />;
