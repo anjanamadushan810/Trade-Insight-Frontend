@@ -9,6 +9,7 @@ import { TwinExecutionWorkspace } from "@/components/bots/TwinExecutionWorkspace
 import { StrategyBotWorkspace } from "@/components/bots/StrategyBotWorkspace";
 import { GrowthEngineWorkspace } from "@/components/bots/GrowthEngineWorkspace";
 import { CloudPilotWorkspace } from "@/components/bots/CloudPilotWorkspace";
+import { QuickDigitPadWorkspace } from "@/components/bots/QuickDigitPadWorkspace";
 
 export default async function BotWorkspacePage({
   params,
@@ -22,7 +23,7 @@ export default async function BotWorkspacePage({
   if (slug === "tick-radar") return <TickRadarWorkspace />;
   if (slug === "multi-strike") return <MultiMarketSuiteWorkspace mode="multi-strike" />;
   if (slug === "matrix-grid") return <MultiMarketSuiteWorkspace mode="matrix-grid" />;
-  if (slug === "digit-pad") return <MultiMarketSuiteWorkspace mode="digit-pad" />;
+  if (slug === "digit-pad") return <QuickDigitPadWorkspace />;
   if (slug === "twin-execution") return <TwinExecutionWorkspace />;
   if (slug === "strategy-vault") return <StrategyBotWorkspace mode="strategy-vault" />;
   if (slug === "precision-strike") return <StrategyBotWorkspace mode="precision-strike" />;
