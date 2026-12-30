@@ -63,6 +63,8 @@ export interface InstantTradePayload {
   growth_rate?: number;
   confirm_real: boolean;
   bot_slug?: string;
+  sim_win_prob?: number;
+  sim_payout_factor?: number;
 }
 
 export interface BatchTradeResponse {
@@ -137,8 +139,8 @@ function buildSimulatedTrade(
       payoutFactor = 0.95;
       break;
     case "ACCU":
-      won = Math.random() < 0.72;
-      payoutFactor = 0.35;
+      won = Math.random() < (payload.sim_win_prob ?? 0.72);
+      payoutFactor = payload.sim_payout_factor ?? 0.35;
       break;
     default:
       won = Math.random() < 0.54;
@@ -202,244 +204,256 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
     return trade;
   }
 
-    const { bot_slug, ...apiPayload } = payload;
-    const rawTrade = await apiFetch<TradeLogItem>("/api/v1/trades/execute", {
-      method: "POST",
-      body: JSON.stringify(apiPayload),
+  const {
+    bot_slug,
+    sim_win_prob: _omitWinProb,
+    sim_payout_factor: _omitPayout,
+    ...apiPayload
+  } = payload;
+  const rawTrade = await apiFetch<TradeLogItem>("/api/v1/trades/execute", {
+    method: "POST",
+    body: JSON.stringify(apiPayload),
+  });
+  const trade: TradeLogItem = {
+    ...rawTrade,
+    bot_slug: rawTrade.bot_slug ?? bot_slug ?? null,
+    bot_name: rawTrade.bot_name ?? (bot_slug ? getBotDisplayName(bot_slug) : null),
+  };
+  const state = useBotStore.getState();
+  const nextTotal = state.journalSummary.total_trades + 1;
+  const nextWins = state.journalSummary.wins + (trade.status === "won" ? 1 : 0);
+  const nextLosses = state.journalSummary.losses + (trade.status === "lost" ? 1 : 0);
+  const nextPnl = Math.round((state.journalSummary.net_pnl + trade.profit) * 100) / 100;
+  const botState = useBotStore.getState();
+  const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
+  botState.recordBotTrades([trade], accountId);
+  botState.setJournal({
+    total_trades: nextTotal,
+    wins: nextWins,
+    losses: nextLosses,
+    win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
+    net_pnl: nextPnl,
+    trades: [trade, ...state.trades.filter((t) => t.id !== trade.id)].slice(0, 80),
+  });
+  return trade;
+}
+
+export async function executeBatchTrades(
+  trades: InstantTradePayload[],
+  confirmReal: boolean,
+  botSlug?: string
+): Promise<BatchTradeResponse> {
+  if (isLocalUiSandbox()) {
+    const simulated = trades.map((item) => {
+      const slug = item.bot_slug ?? botSlug;
+      const t = buildSimulatedTrade({ ...item, bot_slug: slug });
+      recordLocalTradeIntoStores(t);
+      return t;
     });
-    const trade: TradeLogItem = {
-      ...rawTrade,
-      bot_slug: rawTrade.bot_slug ?? bot_slug ?? null,
-      bot_name: rawTrade.bot_name ?? (bot_slug ? getBotDisplayName(bot_slug) : null),
-    };
-    const state = useBotStore.getState();
-    const nextTotal = state.journalSummary.total_trades + 1;
-    const nextWins = state.journalSummary.wins + (trade.status === "won" ? 1 : 0);
-    const nextLosses = state.journalSummary.losses + (trade.status === "lost" ? 1 : 0);
-    const nextPnl = Math.round((state.journalSummary.net_pnl + trade.profit) * 100) / 100;
-    const botState = useBotStore.getState();
-    const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
-    botState.recordBotTrades([trade], accountId);
-    botState.setJournal({
-      total_trades: nextTotal,
-      wins: nextWins,
-      losses: nextLosses,
-      win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
-      net_pnl: nextPnl,
-      trades: [trade, ...state.trades.filter((t) => t.id !== trade.id)].slice(0, 80),
-    });
-    return trade;
+    const wins = simulated.filter((t) => t.status === "won").length;
+    const total_profit =
+      Math.round(simulated.reduce((acc, t) => acc + t.profit, 0) * 100) / 100;
+    return { total: simulated.length, wins, total_profit, trades: simulated };
   }
 
-      export async function executeBatchTrades(
-    trades: InstantTradePayload[],
-        confirmReal: boolean,
-    botSlug?: string
-  ): Promise<BatchTradeResponse> {
-    if (isLocalUiSandbox()) {
-      const simulated = trades.map((item) => {
-        const slug = item.bot_slug ?? botSlug;
-        const t = buildSimulatedTrade({ ...item, bot_slug: slug });
-        recordLocalTradeIntoStores(t);
-        return t;
-      });
-      const wins = simulated.filter((t) => t.status === "won").length;
-      const total_profit =
-        Math.round(simulated.reduce((acc, t) => acc + t.profit, 0) * 100) / 100;
-      return { total: simulated.length, wins, total_profit, trades: simulated };
+  const sanitizedTrades = trades.map(
+    ({
+      bot_slug: _omit,
+      sim_win_prob: _omitWinProb,
+      sim_payout_factor: _omitPayout,
+      ...rest
+    }) => rest
+  );
+  const res = await apiFetch<BatchTradeResponse>("/api/v1/trades/execute-batch", {
+    method: "POST",
+    body: JSON.stringify({ trades: sanitizedTrades, confirm_real: confirmReal }),
+  });
+  const attributedTrades = res.trades.map((t, idx) => {
+    const slug = t.bot_slug ?? trades[idx]?.bot_slug ?? botSlug ?? null;
+    return {
+      ...t,
+      bot_slug: slug,
+      bot_name: t.bot_name ?? (slug ? getBotDisplayName(slug) : null),
+    };
+  });
+  const state = useBotStore.getState();
+  const nextTotal = state.journalSummary.total_trades + res.total;
+  const nextWins = state.journalSummary.wins + res.wins;
+  const nextLosses = state.journalSummary.losses + (res.total - res.wins);
+  const nextPnl = Math.round((state.journalSummary.net_pnl + res.total_profit) * 100) / 100;
+  const botState = useBotStore.getState();
+  const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
+  botState.recordBotTrades(attributedTrades, accountId);
+  botState.setJournal({
+    total_trades: nextTotal,
+    wins: nextWins,
+    losses: nextLosses,
+    win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
+    net_pnl: nextPnl,
+    trades: [...attributedTrades, ...state.trades].slice(0, 80),
+  });
+  return { ...res, trades: attributedTrades };
+}
+
+function startLocalSandboxBotLoop(
+  payload: BotStartPayload,
+  sessionId: number,
+  botSlug: string
+) {
+  clearLocalBotTimer(botSlug);
+  let step = 0;
+  let currentStake = payload.stake;
+  let netPnl = 0;
+  let tradesCount = 0;
+  let winsCount = 0;
+
+  const timer = setInterval(() => {
+    const botState = useBotStore.getState().sessionsByBot[botSlug];
+    const liveStatus = botState?.status ?? "idle";
+    if (liveStatus === "paused") return;
+    if (liveStatus !== "running" && liveStatus !== "analyzing" && liveStatus !== "open_trade") {
+      clearLocalBotTimer(botSlug);
+      return;
     }
 
-    const sanitizedTrades = trades.map(({ bot_slug: _omit, ...rest }) => rest);
-    const res = await apiFetch<BatchTradeResponse>("/api/v1/trades/execute-batch", {
-      method: "POST",
-      body: JSON.stringify({ trades: sanitizedTrades, confirm_real: confirmReal }),
+    const trade = buildSimulatedTrade(
+      {
+        market: payload.market,
+        contract_type: payload.contract_type,
+        stake: currentStake,
+        barrier: payload.barrier,
+        growth_rate: payload.growth_rate,
+        confirm_real: payload.confirm_real,
+        bot_slug: botSlug,
+      },
+      sessionId
+    );
+
+    tradesCount += 1;
+    if (trade.status === "won") {
+      winsCount += 1;
+      step = payload.strategy === "anti_martingale" ? Math.min(step + 1, payload.max_steps) : 0;
+    } else {
+      step = payload.strategy === "martingale" ? Math.min(step + 1, payload.max_steps) : 0;
+    }
+
+    netPnl = Math.round((netPnl + trade.profit) * 100) / 100;
+    currentStake =
+      step === 0
+        ? payload.stake
+        : Math.round(payload.stake * Math.pow(payload.multiplier, step) * 100) / 100;
+
+    let nextStatus = "running";
+    if (netPnl >= payload.take_profit) nextStatus = "stopped_tp";
+    else if (netPnl <= -Math.abs(payload.stop_loss)) nextStatus = "stopped_sl";
+
+    useBotStore.getState().applyBotEvent({
+      session_id: sessionId,
+      bot_slug: botSlug,
+      market: payload.market,
+      status: nextStatus,
+      base_stake: payload.stake,
+      current_stake: currentStake,
+      step,
+      take_profit: payload.take_profit,
+      stop_loss: payload.stop_loss,
+      net_pnl: netPnl,
+      trades_count: tradesCount,
+      wins_count: winsCount,
+      last_trade: trade,
     });
-    const attributedTrades = res.trades.map((t, idx) => {
-      const slug = t.bot_slug ?? trades[idx]?.bot_slug ?? botSlug ?? null;
-      return {
-        ...t,
-        bot_slug: slug,
-        bot_name: t.bot_name ?? (slug ? getBotDisplayName(slug) : null),
-      };
+
+    const authState = useAuthStore.getState();
+    authState.setBalanceSnapshot(
+      Math.round(((authState.activeBalance ?? 10000) + trade.profit) * 100) / 100,
+      false,
+      true
+    );
+
+    useConsoleStore.getState().addEntry({
+      level: trade.status === "won" ? "success" : "warn",
+      category: "trades",
+      message: `[${getBotDisplayName(botSlug)
+        }] ${payload.contract_type} ${payload.market} -> ${trade.status.toUpperCase()} (${trade.profit >= 0 ? "+" : ""}${trade.profit.toFixed(2)} USD, Net ${netPnl >= 0 ? "+" : ""}${netPnl.toFixed(2)})`,
     });
-    const state = useBotStore.getState();
-    const nextTotal = state.journalSummary.total_trades + res.total;
-    const nextWins = state.journalSummary.wins + res.wins;
-    const nextLosses = state.journalSummary.losses + (res.total - res.wins);
-    const nextPnl = Math.round((state.journalSummary.net_pnl + res.total_profit) * 100) / 100;
-    const botState = useBotStore.getState();
-    const accountId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
-    botState.recordBotTrades(attributedTrades, accountId);
-    botState.setJournal({
-      total_trades: nextTotal,
-      wins: nextWins,
-      losses: nextLosses,
-      win_rate: nextTotal > 0 ? Math.round((nextWins / nextTotal) * 1000) / 10 : 0,
-      net_pnl: nextPnl,
-      trades: [...attributedTrades, ...state.trades].slice(0, 80),
-    });
-    return { ...res, trades: attributedTrades };
+
+    if (nextStatus !== "running") {
+      clearLocalBotTimer(botSlug);
+    }
+  }, 2200);
+
+  localBotTimers.set(botSlug, timer);
+}
+
+export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSessionResponse> {
+  if (isLocalUiSandbox()) {
+    const loginId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
+    const botSlug = payload.bot_slug ?? "ai-auto-trader";
+    const session: BotSessionResponse = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      account_login_id: loginId,
+      bot_slug: botSlug,
+      mode: payload.mode ?? "server",
+      market: payload.market,
+      status: "running",
+      stake: payload.stake,
+      take_profit: payload.take_profit,
+      stop_loss: payload.stop_loss,
+      net_pnl: 0,
+      trades_count: 0,
+      wins_count: 0,
+    };
+    useBotStore.getState().setActiveSession(session);
+    startLocalSandboxBotLoop(payload, session.id, botSlug);
+    return session;
   }
 
-  function startLocalSandboxBotLoop(
-    payload: BotStartPayload,
-    sessionId: number,
-    botSlug: string
-  ) {
-    clearLocalBotTimer(botSlug);
-    let step = 0;
-    let currentStake = payload.stake;
-    let netPnl = 0;
-    let tradesCount = 0;
-    let winsCount = 0;
+  const session = await apiFetch<BotSessionResponse>("/api/v1/bots/start", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  useBotStore.getState().setActiveSession(session);
+  return session;
+}
 
-    const timer = setInterval(() => {
-      const botState = useBotStore.getState().sessionsByBot[botSlug];
-      const liveStatus = botState?.status ?? "idle";
-      if (liveStatus === "paused") return;
-      if (liveStatus !== "running" && liveStatus !== "analyzing" && liveStatus !== "open_trade") {
-        clearLocalBotTimer(botSlug);
-        return;
-      }
+function findSandboxBot(sessionId: number, botSlug?: string) {
+  const map = useBotStore.getState().sessionsByBot;
+  if (botSlug && map[botSlug]) return map[botSlug];
+  return Object.values(map).find((b) => b.sessionId === sessionId) ?? useBotStore.getState().live;
+}
 
-      const trade = buildSimulatedTrade(
-        {
-          market: payload.market,
-          contract_type: payload.contract_type,
-          stake: currentStake,
-          barrier: payload.barrier,
-          growth_rate: payload.growth_rate,
-          confirm_real: payload.confirm_real,
-          bot_slug: botSlug,
-        },
-        sessionId
-      );
+export async function stopAiAutoTrader(
+  sessionId: number,
+  botSlug?: string
+): Promise<BotSessionResponse> {
+  if (isLocalUiSandbox()) {
+    const cur = findSandboxBot(sessionId, botSlug);
+    const targetSlug = botSlug ?? cur.botSlug;
+    clearLocalBotTimer(targetSlug);
+    const session: BotSessionResponse = {
+      id: sessionId,
+      account_login_id: useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108",
+      bot_slug: targetSlug,
+      mode: "server",
+      market: cur.market,
+      status: "stopped_manual",
+      stake: cur.baseStake,
+      take_profit: cur.takeProfit,
+      stop_loss: cur.stopLoss,
+      net_pnl: cur.netPnl,
+      trades_count: cur.tradesCount,
+      wins_count: cur.winsCount,
+    };
+    useBotStore.getState().setActiveSession(session);
+    return session;
+  }
 
-      tradesCount += 1;
-      if (trade.status === "won") {
-        winsCount += 1;
-        step = payload.strategy === "anti_martingale" ? Math.min(step + 1, payload.max_steps) : 0;
-      } else {
-        step = payload.strategy === "martingale" ? Math.min(step + 1, payload.max_steps) : 0;
-      }
-
-      netPnl = Math.round((netPnl + trade.profit) * 100) / 100;
-      currentStake =
-        step === 0
-          ? payload.stake
-          : Math.round(payload.stake * Math.pow(payload.multiplier, step) * 100) / 100;
-
-      let nextStatus = "running";
-      if (netPnl >= payload.take_profit) nextStatus = "stopped_tp";
-      else if (netPnl <= -Math.abs(payload.stop_loss)) nextStatus = "stopped_sl";
-
-      useBotStore.getState().applyBotEvent({
-        session_id: sessionId,
-        bot_slug: botSlug,
-        market: payload.market,
-        status: nextStatus,
-        base_stake: payload.stake,
-        current_stake: currentStake,
-        step,
-        take_profit: payload.take_profit,
-        stop_loss: payload.stop_loss,
-        net_pnl: netPnl,
-        trades_count: tradesCount,
-        wins_count: winsCount,
-        last_trade: trade,
-      });
-
-      const authState = useAuthStore.getState();
-      authState.setBalanceSnapshot(
-        Math.round(((authState.activeBalance ?? 10000) + trade.profit) * 100) / 100,
-        false,
-        true
-      );
-
-      useConsoleStore.getState().addEntry({
-        level: trade.status === "won" ? "success" : "warn",
-        category: "trades",
-                message: `[${ getBotDisplayName(botSlug)
-  }] ${ payload.contract_type } ${ payload.market } -> ${ trade.status.toUpperCase() } (${ trade.profit >= 0 ? "+" : "" }${ trade.profit.toFixed(2) } USD, Net ${ netPnl >= 0 ? "+" : "" }${ netPnl.toFixed(2) })`,
-              });
-
-            if (nextStatus !== "running") {
-              clearLocalBotTimer(botSlug);
-            }
-          }, 2200);
-
-          localBotTimers.set(botSlug, timer);
-        }
-
-        export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSessionResponse> {
-          if (isLocalUiSandbox()) {
-            const loginId = useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108";
-            const botSlug = payload.bot_slug ?? "ai-auto-trader";
-            const session: BotSessionResponse = {
-              id: Date.now() + Math.floor(Math.random() * 1000),
-              account_login_id: loginId,
-              bot_slug: botSlug,
-              mode: payload.mode ?? "server",
-              market: payload.market,
-              status: "running",
-              stake: payload.stake,
-              take_profit: payload.take_profit,
-              stop_loss: payload.stop_loss,
-              net_pnl: 0,
-              trades_count: 0,
-              wins_count: 0,
-            };
-            useBotStore.getState().setActiveSession(session);
-            startLocalSandboxBotLoop(payload, session.id, botSlug);
-            return session;
-          }
-
-          const session = await apiFetch<BotSessionResponse>("/api/v1/bots/start", {
-            method: "POST",
-            body: JSON.stringify(payload),
-          });
-          useBotStore.getState().setActiveSession(session);
-          return session;
-        }
-
-          function findSandboxBot(sessionId: number, botSlug?: string) {
-            const map = useBotStore.getState().sessionsByBot;
-            if (botSlug && map[botSlug]) return map[botSlug];
-            return Object.values(map).find((b) => b.sessionId === sessionId) ?? useBotStore.getState().live;
-          }
-
-          export async function stopAiAutoTrader(
-            sessionId: number,
-            botSlug?: string
-          ): Promise<BotSessionResponse> {
-            if (isLocalUiSandbox()) {
-              const cur = findSandboxBot(sessionId, botSlug);
-              const targetSlug = botSlug ?? cur.botSlug;
-              clearLocalBotTimer(targetSlug);
-              const session: BotSessionResponse = {
-                id: sessionId,
-                account_login_id: useAuthStore.getState().user?.active_account?.login_id ?? "VRTC9042108",
-                bot_slug: targetSlug,
-                mode: "server",
-                market: cur.market,
-                status: "stopped_manual",
-                stake: cur.baseStake,
-                take_profit: cur.takeProfit,
-                stop_loss: cur.stopLoss,
-                net_pnl: cur.netPnl,
-                trades_count: cur.tradesCount,
-                wins_count: cur.winsCount,
-              };
-              useBotStore.getState().setActiveSession(session);
-              return session;
-            }
-
-            const session = await apiFetch<BotSessionResponse>(`/ api / v1 / bots / ${ sessionId }/stop`, {
-  method: "POST",
-            });
-useBotStore.getState().setActiveSession(session);
-return session;
-          }
+  const session = await apiFetch<BotSessionResponse>(`/ api / v1 / bots / ${sessionId}/stop`, {
+    method: "POST",
+  });
+  useBotStore.getState().setActiveSession(session);
+  return session;
+}
 
 export async function pauseBotSession(
   sessionId: number,
@@ -527,45 +541,45 @@ export async function fetchTradeJournal(): Promise<TradeSummaryResponse> {
   return summary;
 }
 
-    export async function downloadTradeJournalCsv(
-      rowsOverride?: TradeLogItem[],
-      filenameTag?: string
-    ): Promise<void> {
-      if (isLocalUiSandbox() || rowsOverride) {
-        const rows = rowsOverride ?? useBotStore.getState().trades;
-        const header =
-          "id,bot_name,market,contract_type,buy_price,payout,profit,status,executed_at";
-        const lines = rows.map(
-          (r) =>
-              `${r.id},"${r.bot_name || getBotDisplayName(r.bot_slug)}",${r.market},${r.contract_type},${r.buy_price},${r.payout},${r.profit},${r.status},${r.executed_at}`
-        );
-        const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filenameTag
-          ? `trade_insight_${filenameTag}_journal.csv`
-          : "trade_insight_sandbox_journal.csv";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        return;
-      }
+export async function downloadTradeJournalCsv(
+  rowsOverride?: TradeLogItem[],
+  filenameTag?: string
+): Promise<void> {
+  if (isLocalUiSandbox() || rowsOverride) {
+    const rows = rowsOverride ?? useBotStore.getState().trades;
+    const header =
+      "id,bot_name,market,contract_type,buy_price,payout,profit,status,executed_at";
+    const lines = rows.map(
+      (r) =>
+        `${r.id},"${r.bot_name || getBotDisplayName(r.bot_slug)}",${r.market},${r.contract_type},${r.buy_price},${r.payout},${r.profit},${r.status},${r.executed_at}`
+    );
+    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filenameTag
+      ? `trade_insight_${filenameTag}_journal.csv`
+      : "trade_insight_sandbox_journal.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return;
+  }
 
-      const token = useAuthStore.getState().accessToken;
-      if (!token) return;
-      const res = await fetch(`${API_BASE}/api/v1/trades/export`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to export trade journal CSV");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "trade_insight_journal.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    }
+  const token = useAuthStore.getState().accessToken;
+  if (!token) return;
+  const res = await fetch(`${API_BASE}/api/v1/trades/export`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("Failed to export trade journal CSV");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "trade_insight_journal.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

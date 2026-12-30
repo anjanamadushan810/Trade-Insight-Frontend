@@ -115,8 +115,11 @@ export function GrowthEngineWorkspace() {
 
   const [autoRunning, setAutoRunning] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [nextAutoStake, setNextAutoStake] = useState<number>(1);
+  const [autoConsecLosses, setAutoConsecLosses] = useState<number>(0);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
+  const inFlightRef = useRef(false);
   const autoStateRef = useRef({
     running: false,
     currentStake: 1,
@@ -326,7 +329,7 @@ export function GrowthEngineWorkspace() {
   }
 
   async function executeAccuContract(isAuto: boolean) {
-    if (busy) return;
+    if (inFlightRef.current) return;
     if (!user) {
       setAutoRunning(false);
       autoStateRef.current.running = false;
@@ -343,7 +346,10 @@ export function GrowthEngineWorkspace() {
     const stakeToUse = isAuto
       ? Math.min(500, Math.max(0.35, autoStateRef.current.currentStake))
       : baseStake;
+    const expectedFactor = Math.max(0.03, Math.round(((targetPayout - baseStake) / baseStake) * 1000) / 1000);
+    const expectedWinProb = Math.min(0.98, Math.max(0.05, analytics.winChancePct / 100));
 
+    inFlightRef.current = true;
     setBusy(true);
     setStatusBanner(null);
     try {
@@ -354,6 +360,8 @@ export function GrowthEngineWorkspace() {
         growth_rate: growthRate,
         confirm_real: isReal ? confirmReal : false,
         bot_slug: "growth-engine",
+        sim_win_prob: expectedWinProb,
+        sim_payout_factor: expectedFactor,
       });
 
       const won = trade.status === "won";
@@ -376,6 +384,8 @@ export function GrowthEngineWorkspace() {
           autoStateRef.current.currentStake = baseStake;
         }
       }
+      setNextAutoStake(autoStateRef.current.currentStake);
+      setAutoConsecLosses(autoStateRef.current.consecLosses);
 
       const row: SessionAccuTrade = {
         id: trade.id,
@@ -432,24 +442,26 @@ export function GrowthEngineWorkspace() {
       setStatusBanner(errText);
       pushLog(errText, "warn");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }
 
   executeRef.current = executeAccuContract;
 
-  // Auto Bot Tick/Entry Trigger Engine
+  // 1. Continuous Auto Bot loop ("straight" mode) — NEVER tears down on incoming live ticks
   useEffect(() => {
-    if (!autoRunning) return;
+    if (!autoRunning || entryTiming !== "straight") return;
+    const timer = setInterval(() => {
+      if (!autoStateRef.current.running) return;
+      void executeRef.current?.(true);
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [autoRunning, entryTiming]);
 
-    if (entryTiming === "straight") {
-      const timer = setInterval(() => {
-        if (!autoStateRef.current.running) return;
-        void executeRef.current?.(true);
-      }, 2400);
-      return () => clearInterval(timer);
-    }
-
+  // 2. Tick-conditioned Auto Bot triggers ("after_breach" / "streak_3")
+  useEffect(() => {
+    if (!autoRunning || entryTiming === "straight") return;
     const latestTick = ticksHistory[ticksHistory.length - 1];
     if (!latestTick || latestTick.ts <= lastProcessedTickTsRef.current) return;
     lastProcessedTickTsRef.current = latestTick.ts;
@@ -476,6 +488,8 @@ export function GrowthEngineWorkspace() {
       consecLosses: 0,
       sessionPnl: autoStateRef.current.sessionPnl,
     };
+    setNextAutoStake(baseStake);
+    setAutoConsecLosses(0);
     const latest = ticksHistory[ticksHistory.length - 1];
     lastProcessedTickTsRef.current = latest?.ts ?? Date.now();
     setAutoRunning(true);
@@ -1064,19 +1078,35 @@ export function GrowthEngineWorkspace() {
                       </span>
                     </button>
                   ) : autoRunning ? (
-                    <button
-                      type="button"
-                      onClick={handleStopAuto}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border py-3 text-sm font-extrabold cursor-pointer"
-                      style={{
-                        borderColor: "var(--ti-danger)",
-                        backgroundColor: "var(--ti-danger-soft)",
-                        color: "var(--ti-danger)",
-                      }}
-                    >
-                      <Square className="h-4 w-4 fill-current" />
-                      <span>Stop Auto Accumulator</span>
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={handleStopAuto}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border py-3 text-sm font-extrabold cursor-pointer"
+                        style={{
+                          borderColor: "var(--ti-danger)",
+                          backgroundColor: "var(--ti-danger-soft)",
+                          color: "var(--ti-danger)",
+                        }}
+                      >
+                        <Square className="h-4 w-4 fill-current" />
+                        <span>Stop Auto Accumulator</span>
+                      </button>
+                      <div
+                        className="flex items-center justify-between rounded-lg border px-3 py-1.5 font-mono-num text-[10.5px] font-bold"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        <span className="text-[var(--ti-profit)]">
+                          ● Next Stake: ${nextAutoStake.toFixed(2)}
+                        </span>
+                        <span className="text-[var(--ti-text-secondary)]">
+                          Loss Streak: {autoConsecLosses}/{maxConsecLosses}
+                        </span>
+                      </div>
+                    </div>
                   ) : (
                     <button
                       type="button"
