@@ -744,320 +744,145 @@ export function QuickDigitPadWorkspace() {
               />
             </div>
 
-            {/* Quant Control & Filter Toolbar */}
+            {/* Slim Matrix Scanner Strip (Markets · Live Status · Top Radar Picks) */}
             <div
-              className="rounded-2xl border p-3.5 shadow-sm space-y-3"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 shadow-sm text-[11px]"
               style={{
                 borderColor: "var(--ti-border-subtle)",
                 backgroundColor: "var(--ti-bg-surface)",
               }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* Click Action + Market Basket */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className="inline-flex rounded-xl border p-0.5"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    {(
-                      [
-                        { id: "DIGITDIFF", label: "Digit Differs (+9.6%)" },
-                        { id: "DIGITMATCH", label: "Digit Matches (+800%)" },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setClickMode(m.id)}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                          clickMode === m.id
-                            ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
-                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div
-                    className="inline-flex rounded-xl border p-0.5"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    {(
-                      [
-                        { id: "core12", label: "Vol 10–100 & Bear/Bull (12)" },
-                        { id: "jump", label: "Jump Indices (5)" },
-                      ] as const
-                    ).map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => setMarketGroup(g.id)}
-                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                          marketGroup === g.id
-                            ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
-                            : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
-                        }`}
-                      >
-                        {g.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  className="inline-flex rounded-xl border p-0.5"
+                  style={{
+                    borderColor: "var(--ti-border-subtle)",
+                    backgroundColor: "var(--ti-bg-elevated)",
+                  }}
+                >
+                  {(
+                    [
+                      { id: "core12", label: "Vol 10–100 & Bear/Bull (12)" },
+                      { id: "jump", label: "Jump Indices (5)" },
+                    ] as const
+                  ).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setMarketGroup(g.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                        marketGroup === g.id
+                          ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
+                          : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
                 </div>
 
-                {/* Stake, Window, Duration, Auto-Edge */}
-                <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                  {/* Stake Stepper */}
-                  <div
-                    className="flex items-center gap-1 rounded-xl border px-2 py-1"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <span className="text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Stake
-                    </span>
-                    <button
-                      type="button"
-                      disabled={autoSniping}
-                      onClick={() =>
-                        setStakeInput(
-                          String(Math.max(0.35, Math.round((baseStake - 0.5) * 100) / 100))
-                        )
-                      }
-                      className="rounded-md p-1 text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)] cursor-pointer disabled:opacity-40"
-                      aria-label="Decrease stake"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <input
-                      type="number"
-                      min="0.35"
-                      max="500"
-                      step="0.5"
-                      disabled={autoSniping}
-                      value={stakeInput}
-                      onChange={(e) => setStakeInput(e.target.value)}
-                      className="font-mono-num w-14 bg-transparent text-center font-extrabold outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={autoSniping}
-                      onClick={() =>
-                        setStakeInput(
-                          String(Math.min(500, Math.round((baseStake + 0.5) * 100) / 100))
-                        )
-                      }
-                      className="rounded-md p-1 text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)] cursor-pointer disabled:opacity-40"
-                      aria-label="Increase stake"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
-
-                  {/* Ticks Window */}
-                  <div
-                    className="inline-flex items-center gap-1 rounded-xl border p-0.5"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <span className="px-1.5 text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Ticks
-                    </span>
-                    {([50, 100, 250] as const).map((win) => (
-                      <button
-                        key={win}
-                        type="button"
-                        onClick={() => setSampleWindow(win)}
-                        className={`rounded-lg px-2 py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
-                          sampleWindow === win
-                            ? "bg-[var(--ti-accent-primary)] text-white"
-                            : "text-[var(--ti-text-secondary)]"
-                        }`}
-                      >
-                        {win}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Duration Ticks */}
-                  <div
-                    className="inline-flex items-center gap-1 rounded-xl border p-0.5"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  >
-                    <span className="px-1.5 text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      Dur
-                    </span>
-                    {[1, 2, 3].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setDurationTicks(d)}
-                        className={`rounded-lg px-2 py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
-                          durationTicks === d
-                            ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
-                            : "text-[var(--ti-text-muted)]"
-                        }`}
-                      >
-                        {d}T
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Optional Auto-Edge Sniper */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!user) {
-                        openConnectModal();
-                        return;
-                      }
-                      if (haltReason) return;
-                      setAutoSniping((prev) => !prev);
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
-                      autoSniping
-                        ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
-                        : "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm hover:brightness-110"
+                <span className="inline-flex items-center gap-1.5 font-mono-num font-bold">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      wsConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
                     }`}
-                  >
-                    {autoSniping ? (
-                      <>
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                        <span>Stop Auto-Edge</span>
-                      </>
-                    ) : (
-                      <>
-                        <Zap className="h-3.5 w-3.5" />
-                        <span>Auto-Snipe Best Edge</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                  />
+                  <span className="text-[var(--ti-text-secondary)]">
+                    {syncedCount}/{activeMarkets.length} Live
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 text-[var(--ti-text-secondary)]">
+                  <span className="h-2.5 w-2.5 rounded-sm border border-emerald-400 bg-emerald-500/25" />
+                  <span>
+                    {clickMode === "DIGITDIFF" ? "Coldest (Best Differs)" : "Coldest (Low Match)"}
+                  </span>
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 text-[var(--ti-text-secondary)]">
+                  <span className="h-2.5 w-2.5 rounded-sm border border-[#FF5416] bg-[#FF5416]/25" />
+                  <span>
+                    {clickMode === "DIGITDIFF"
+                      ? "Hottest (Avoid Differs)"
+                      : "Hottest (Best Match)"}
+                  </span>
+                </span>
+
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono-num font-extrabold"
+                  style={{
+                    borderColor:
+                      recoveryStep > 0 ? "var(--ti-warning)" : "var(--ti-border-subtle)",
+                    backgroundColor:
+                      recoveryStep > 0 ? "var(--ti-warning-soft)" : "var(--ti-bg-elevated)",
+                    color: recoveryStep > 0 ? "var(--ti-warning)" : "var(--ti-text-primary)",
+                  }}
+                >
+                  <span>
+                    {clickMode === "DIGITDIFF" ? "Differs" : "Matches"} &middot;{" "}
+                    {sampleWindow}T &middot; ${currentStake.toFixed(2)}
+                  </span>
+                  {recoveryStep > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetRecoveryOnly}
+                      className="underline hover:opacity-80 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </span>
               </div>
 
-              {/* Live Signal Legend + Top Radar Quick-Snipe Chips */}
-              <div
-                className="flex flex-wrap items-center justify-between gap-2.5 border-t pt-2.5 text-[11px]"
-                style={{ borderColor: "var(--ti-border-subtle)" }}
-              >
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 font-mono-num font-bold">
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        wsConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
-                      }`}
-                    />
-                    <span className="text-[var(--ti-text-secondary)]">
-                      {syncedCount}/{activeMarkets.length} Live
-                    </span>
+              {/* Top 1-Click Radar Picks */}
+              {topRadarPicks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
+                    <Crosshair className="h-3 w-3 text-[var(--ti-accent-primary)]" />
+                    <span>Top Picks:</span>
                   </span>
-
-                  <span className="inline-flex items-center gap-1.5 text-[var(--ti-text-secondary)]">
-                    <span className="h-2.5 w-2.5 rounded-sm border border-emerald-400 bg-emerald-500/25" />
-                    <span>
-                      {clickMode === "DIGITDIFF"
-                        ? "Coldest (Best Differs)"
-                        : "Coldest (Low Match)"}
-                    </span>
-                  </span>
-
-                  <span className="inline-flex items-center gap-1.5 text-[var(--ti-text-secondary)]">
-                    <span className="h-2.5 w-2.5 rounded-sm border border-[#FF5416] bg-[#FF5416]/25" />
-                    <span>
-                      {clickMode === "DIGITDIFF"
-                        ? "Hottest (Avoid Differs)"
-                        : "Hottest (Best Match)"}
-                    </span>
-                  </span>
-
-                  {recoveryStep > 0 && (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono-num font-extrabold"
+                  {topRadarPicks.map((pick) => (
+                    <button
+                      key={pick.id}
+                      type="button"
+                      onClick={() =>
+                        void executeTileTrade(
+                          pick.symbol,
+                          pick.shortName,
+                          pick.contractType,
+                          pick.barrier,
+                          pick.metricText
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition hover:-translate-y-0.5 cursor-pointer"
                       style={{
-                        borderColor: "var(--ti-warning)",
-                        backgroundColor: "var(--ti-warning-soft)",
-                        color: "var(--ti-warning)",
+                        borderColor:
+                          pick.tone === "emerald"
+                            ? "var(--ti-profit)"
+                            : pick.tone === "flame"
+                              ? "#FF5416"
+                              : "#06B6D4",
+                        backgroundColor: "var(--ti-bg-elevated)",
                       }}
                     >
-                      <span>
-                        Recovery Step {recoveryStep}: Next ${currentStake.toFixed(2)} (Loss Pool $
-                        {cumLoss.toFixed(2)})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleResetRecoveryOnly}
-                        className="underline hover:opacity-80 cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    </span>
-                  )}
-                </div>
-
-                {/* Top 1-Click Radar Picks */}
-                {topRadarPicks.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[var(--ti-text-muted)]">
-                      <Crosshair className="h-3 w-3 text-[var(--ti-accent-primary)]" />
-                      <span>Top Picks:</span>
-                    </span>
-                    {topRadarPicks.map((pick) => (
-                      <button
-                        key={pick.id}
-                        type="button"
-                        onClick={() =>
-                          void executeTileTrade(
-                            pick.symbol,
-                            pick.shortName,
-                            pick.contractType,
-                            pick.barrier,
-                            pick.metricText
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition hover:-translate-y-0.5 cursor-pointer"
+                      <span className="text-[var(--ti-text-primary)]">{pick.label}</span>
+                      <span
+                        className="font-mono-num font-extrabold"
                         style={{
-                          borderColor:
+                          color:
                             pick.tone === "emerald"
                               ? "var(--ti-profit)"
                               : pick.tone === "flame"
                                 ? "#FF5416"
                                 : "#06B6D4",
-                          backgroundColor: "var(--ti-bg-elevated)",
                         }}
                       >
-                        <span className="text-[var(--ti-text-primary)]">{pick.label}</span>
-                        <span
-                          className="font-mono-num font-extrabold"
-                          style={{
-                            color:
-                              pick.tone === "emerald"
-                                ? "var(--ti-profit)"
-                                : pick.tone === "flame"
-                                  ? "#FF5416"
-                                  : "#06B6D4",
-                          }}
-                        >
-                          {pick.metricText}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                        {pick.metricText}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {haltReason && (
@@ -1397,7 +1222,7 @@ export function QuickDigitPadWorkspace() {
 
             {/* Bottom 2-Column Operations Deck: Risk & Smart Recovery + Live Signal Console */}
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-              {/* Left 5 Cols: Smart Recovery & TP/SL Guard */}
+              {/* Left 5 Cols: Unified Execution Controls & Smart Recovery */}
               <div
                 className="rounded-2xl border p-4 space-y-3.5 lg:col-span-5"
                 style={{
@@ -1408,7 +1233,7 @@ export function QuickDigitPadWorkspace() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-[var(--ti-accent-primary)]" />
-                    <h2 className="text-sm font-extrabold">Smart Recovery &amp; Risk Guard</h2>
+                    <h2 className="text-sm font-extrabold">Pad Controls &amp; Smart Recovery</h2>
                   </div>
                   <button
                     type="button"
@@ -1422,6 +1247,149 @@ export function QuickDigitPadWorkspace() {
                     <RotateCcw className="h-3 w-3" />
                     <span>Reset Session</span>
                   </button>
+                </div>
+
+                {/* Click Contract Mode */}
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                    Tile Click Action (0–9 Digits)
+                  </label>
+                  <div
+                    className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    {(
+                      [
+                        { id: "DIGITDIFF", label: "Digit Differs (+9.6%)" },
+                        { id: "DIGITMATCH", label: "Digit Matches (+800%)" },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setClickMode(m.id)}
+                        className={`rounded-lg py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                          clickMode === m.id
+                            ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
+                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Base Stake + Ticks Window + Duration */}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                      Base Stake ($)
+                    </label>
+                    <div
+                      className="flex items-center justify-between rounded-xl border px-1.5 py-1"
+                      style={{
+                        borderColor: "var(--ti-border-strong)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={autoSniping}
+                        onClick={() =>
+                          setStakeInput(
+                            String(Math.max(0.35, Math.round((baseStake - 0.5) * 100) / 100))
+                          )
+                        }
+                        className="rounded-md p-1 text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)] cursor-pointer disabled:opacity-40"
+                        aria-label="Decrease stake"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min="0.35"
+                        max="500"
+                        step="0.5"
+                        disabled={autoSniping}
+                        value={stakeInput}
+                        onChange={(e) => setStakeInput(e.target.value)}
+                        className="font-mono-num w-14 bg-transparent text-center font-extrabold outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={autoSniping}
+                        onClick={() =>
+                          setStakeInput(
+                            String(Math.min(500, Math.round((baseStake + 0.5) * 100) / 100))
+                          )
+                        }
+                        className="rounded-md p-1 text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)] cursor-pointer disabled:opacity-40"
+                        aria-label="Increase stake"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                      Analysis Window
+                    </label>
+                    <div
+                      className="grid grid-cols-3 gap-0.5 rounded-xl border p-1"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      {([50, 100, 250] as const).map((win) => (
+                        <button
+                          key={win}
+                          type="button"
+                          onClick={() => setSampleWindow(win)}
+                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
+                            sampleWindow === win
+                              ? "bg-[var(--ti-accent-primary)] text-white"
+                              : "text-[var(--ti-text-secondary)]"
+                          }`}
+                        >
+                          {win}T
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                      Trade Duration
+                    </label>
+                    <div
+                      className="grid grid-cols-3 gap-0.5 rounded-xl border p-1"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      {[1, 2, 3].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setDurationTicks(d)}
+                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${
+                            durationTicks === d
+                              ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
+                              : "text-[var(--ti-text-muted)]"
+                          }`}
+                        >
+                          {d}T
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -1528,11 +1496,41 @@ export function QuickDigitPadWorkspace() {
                       className="mt-0.5 accent-[#FF5416]"
                     />
                     <span>
-                      Confirm real-money 1-click executions on{" "}
+                      Confirm real-money executions on{" "}
                       <strong>{user?.active_account?.login_id}</strong>
                     </span>
                   </label>
                 )}
+
+                {/* Hands-Free Auto Best-Edge Sniper Trigger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!user) {
+                      openConnectModal();
+                      return;
+                    }
+                    if (haltReason) return;
+                    setAutoSniping((prev) => !prev);
+                  }}
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                    autoSniping
+                      ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
+                      : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-[0_10px_24px_-8px_rgba(255,84,22,0.55)] hover:brightness-110"
+                  }`}
+                >
+                  {autoSniping ? (
+                    <>
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      <span>Stop Auto-Edge Sniper</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-3.5 w-3.5" />
+                      <span>Run Auto-Snipe Best Edge (Every 2.4s)</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               {/* Right 7 Cols: Live Telemetry & Quick Snipe History */}
