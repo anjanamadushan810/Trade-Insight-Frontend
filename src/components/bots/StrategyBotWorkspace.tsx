@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { StrategyVaultWorkspace } from "@/components/bots/StrategyVaultWorkspace";
 import { BotAutoRunnerPanel, type RecoveryStrategy } from "@/components/trading/BotAutoRunnerPanel";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
@@ -64,6 +65,14 @@ const MODE_INFO: Record<
 };
 
 export function StrategyBotWorkspace({ mode }: { mode: BotMode }) {
+  if (mode === "strategy-vault") {
+    return <StrategyVaultWorkspace />;
+  }
+
+  return <PrecisionStrategyInner mode={mode} />;
+}
+
+function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vault"> }) {
   const info = MODE_INFO[mode];
   const Icon = info.icon;
   const user = useAuthStore((s) => s.user);
@@ -119,9 +128,7 @@ export function StrategyBotWorkspace({ mode }: { mode: BotMode }) {
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
             {/* Strategy Presets Grid */}
             <div className="space-y-3 xl:col-span-7">
-              <h2 className="text-sm font-extrabold">
-                {mode === "strategy-vault" ? "9 Built-In Strategy Presets" : "Strategy Profiles"}
-              </h2>
+              <h2 className="text-sm font-extrabold">Strategy Profiles</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {VAULT_STRATEGIES.map((p) => {
                   const active = selectedPreset.id === p.id;
