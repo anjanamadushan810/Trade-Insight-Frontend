@@ -24,17 +24,24 @@ import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type VolBase = "10" | "25" | "50" | "75" | "100";
-type TickSpeed = "1s" | "2s";
+type MarketSeries = "1s" | "2s" | "jump";
 type AccuTab = "manual" | "auto";
 type EntryTiming = "straight" | "after_breach" | "streak_3";
 type LossAction = "fixed" | "recovery";
 
-const VOL_BASES: Array<{ id: VolBase; label: string; sym1s: string; sym2s: string }> = [
-  { id: "10", label: "Vol 10", sym1s: "1HZ10V", sym2s: "R_10" },
-  { id: "25", label: "Vol 25", sym1s: "1HZ25V", sym2s: "R_25" },
-  { id: "50", label: "Vol 50", sym1s: "1HZ50V", sym2s: "R_50" },
-  { id: "75", label: "Vol 75", sym1s: "1HZ75V", sym2s: "R_75" },
-  { id: "100", label: "Vol 100", sym1s: "1HZ100V", sym2s: "R_100" },
+const VOL_BASES: Array<{
+  id: VolBase;
+  volLabel: string;
+  jumpLabel: string;
+  sym1s: string;
+  sym2s: string;
+  symJump: string;
+}> = [
+  { id: "10", volLabel: "Vol 10", jumpLabel: "Jump 10", sym1s: "1HZ10V", sym2s: "R_10", symJump: "JD10" },
+  { id: "25", volLabel: "Vol 25", jumpLabel: "Jump 25", sym1s: "1HZ25V", sym2s: "R_25", symJump: "JD25" },
+  { id: "50", volLabel: "Vol 50", jumpLabel: "Jump 50", sym1s: "1HZ50V", sym2s: "R_50", symJump: "JD50" },
+  { id: "75", volLabel: "Vol 75", jumpLabel: "Jump 75", sym1s: "1HZ75V", sym2s: "R_75", symJump: "JD75" },
+  { id: "100", volLabel: "Vol 100", jumpLabel: "Jump 100", sym1s: "1HZ100V", sym2s: "R_100", symJump: "JD100" },
 ];
 
 const GROWTH_RATES = [0.01, 0.02, 0.03, 0.04, 0.05] as const;
@@ -47,17 +54,20 @@ const TARGET_SURVIVAL_BY_RATE: Record<number, number> = {
   0.05: 0.954,
 };
 
-function resolveVolSelection(symbol: string): { speed: TickSpeed; base: VolBase } {
+function resolveVolSelection(symbol: string): { series: MarketSeries; base: VolBase } {
   for (const item of VOL_BASES) {
-    if (symbol === item.sym1s) return { speed: "1s", base: item.id };
-    if (symbol === item.sym2s) return { speed: "2s", base: item.id };
+    if (symbol === item.sym1s) return { series: "1s", base: item.id };
+    if (symbol === item.sym2s) return { series: "2s", base: item.id };
+    if (symbol === item.symJump) return { series: "jump", base: item.id };
   }
-  return { speed: "2s", base: "100" };
+  return { series: "1s", base: "100" };
 }
 
-function getSymbolForVol(speed: TickSpeed, base: VolBase): string {
+function getSymbolForVol(series: MarketSeries, base: VolBase): string {
   const item = VOL_BASES.find((v) => v.id === base) ?? VOL_BASES[4];
-  return speed === "1s" ? item.sym1s : item.sym2s;
+  if (series === "1s") return item.sym1s;
+  if (series === "jump") return item.symJump;
+  return item.sym2s;
 }
 
 interface SessionAccuTrade {
@@ -84,7 +94,7 @@ export function GrowthEngineWorkspace() {
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
   const initialVol = resolveVolSelection(symbol);
-  const [tickSpeed, setTickSpeed] = useState<TickSpeed>(initialVol.speed);
+  const [marketSeries, setMarketSeries] = useState<MarketSeries>(initialVol.series);
   const [volBase, setVolBase] = useState<VolBase>(initialVol.base);
 
   // Ticket Configuration
@@ -130,7 +140,7 @@ export function GrowthEngineWorkspace() {
   const executeRef = useRef<((isAuto: boolean) => Promise<void>) | null>(null);
   const connectModalRef = useRef<(() => void) | null>(null);
 
-  const activeSymbol = getSymbolForVol(tickSpeed, volBase);
+  const activeSymbol = getSymbolForVol(marketSeries, volBase);
   const isReal = user?.active_account?.account_type === "real";
 
   useEffect(() => {
@@ -541,7 +551,7 @@ export function GrowthEngineWorkspace() {
         return (
           <div className="space-y-5">
             {/* Top Brand Header + All-Time & Rotating Luminous Session HUD */}
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
               <div className="flex items-center gap-3">
                 <Link
                   href="/"
@@ -595,7 +605,7 @@ export function GrowthEngineWorkspace() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[var(--ti-text-muted)]">
-                  Speed
+                  Markets
                 </span>
                 <div
                   className="inline-flex rounded-xl border p-0.5 text-[11px] font-extrabold"
@@ -604,20 +614,26 @@ export function GrowthEngineWorkspace() {
                     backgroundColor: "var(--ti-bg-elevated)",
                   }}
                 >
-                  {(["1s", "2s"] as const).map((sp) => (
+                  {(
+                    [
+                      { id: "1s", label: "Vol 1s" },
+                      { id: "2s", label: "Vol 2s" },
+                      { id: "jump", label: "Jump" },
+                    ] as const
+                  ).map((sp) => (
                     <button
-                      key={sp}
+                      key={sp.id}
                       type="button"
                       disabled={autoRunning}
-                      onClick={() => setTickSpeed(sp)}
+                      onClick={() => setMarketSeries(sp.id)}
                       className="rounded-lg px-2.5 py-1 transition cursor-pointer disabled:opacity-60"
                       style={
-                        tickSpeed === sp
+                        marketSeries === sp.id
                           ? { backgroundColor: "#FF5416", color: "#ffffff" }
                           : { color: "var(--ti-text-secondary)" }
                       }
                     >
-                      {sp}
+                      {sp.label}
                     </button>
                   ))}
                 </div>
@@ -648,7 +664,7 @@ export function GrowthEngineWorkspace() {
                             }
                         }
                       >
-                        {v.label}
+                        {marketSeries === "jump" ? v.jumpLabel : v.volLabel}
                       </button>
                     );
                   })}

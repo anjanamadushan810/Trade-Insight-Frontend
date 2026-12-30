@@ -11,6 +11,10 @@ class PublicMarketSocket {
   private ws: WebSocket | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private forgetFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private historyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private historyRetryCount = 0;
+  private awaitingForget = false;
   private attempt = 0;
   private stopped = false;
   private activeSymbol = "1HZ100V";
@@ -28,7 +32,12 @@ class PublicMarketSocket {
       if (!alreadyTracked) {
         this.extraSymbols.add(s);
       }
-      if (!alreadyTracked && s !== this.activeSymbol && this.ws?.readyState === WebSocket.OPEN) {
+      if (
+        !alreadyTracked &&
+        !this.awaitingForget &&
+        s !== this.activeSymbol &&
+        this.ws?.readyState === WebSocket.OPEN
+      ) {
         this.ws.send(JSON.stringify({ ticks: s, subscribe: 1 }));
       }
     }
@@ -39,15 +48,25 @@ class PublicMarketSocket {
       return;
     }
     this.activeSymbol = symbol;
+    this.historyRetryCount = 0;
+    if (this.historyRetryTimer) {
+      clearTimeout(this.historyRetryTimer);
+      this.historyRetryTimer = null;
+    }
     useTickStore.getState().setSymbol(symbol);
+
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ forget_all: "ticks" }));
-      this.subscribeTicks(symbol);
-      for (const extra of this.extraSymbols) {
-        if (extra !== this.activeSymbol) {
-          this.ws.send(JSON.stringify({ ticks: extra, subscribe: 1 }));
-        }
+      // Wait for Deriv forget_all acknowledgment before calling ticks_history to prevent InternalServerError
+      if (!this.awaitingForget) {
+        this.awaitingForget = true;
+        this.ws.send(JSON.stringify({ forget_all: "ticks" }));
       }
+      if (this.forgetFallbackTimer) clearTimeout(this.forgetFallbackTimer);
+      this.forgetFallbackTimer = setTimeout(() => {
+        if (this.awaitingForget) {
+          this.flushPendingSubscriptions();
+        }
+      }, 650);
     } else {
       this.connect();
     }
@@ -73,6 +92,30 @@ class PublicMarketSocket {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    if (this.forgetFallbackTimer) {
+      clearTimeout(this.forgetFallbackTimer);
+      this.forgetFallbackTimer = null;
+    }
+    if (this.historyRetryTimer) {
+      clearTimeout(this.historyRetryTimer);
+      this.historyRetryTimer = null;
+    }
+    this.awaitingForget = false;
+  }
+
+  private flushPendingSubscriptions(): void {
+    this.awaitingForget = false;
+    if (this.forgetFallbackTimer) {
+      clearTimeout(this.forgetFallbackTimer);
+      this.forgetFallbackTimer = null;
+    }
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.subscribeTicks(this.activeSymbol);
+    for (const extra of this.extraSymbols) {
+      if (extra !== this.activeSymbol) {
+        this.ws.send(JSON.stringify({ ticks: extra, subscribe: 1 }));
+      }
+    }
   }
 
   private connect(): void {
@@ -91,6 +134,7 @@ class PublicMarketSocket {
 
     socket.onopen = () => {
       this.attempt = 0;
+      this.historyRetryCount = 0;
       useTickStore.getState().setWsStatus("live");
       this.subscribeTicks(this.activeSymbol);
       for (const extra of this.extraSymbols) {
@@ -109,9 +153,28 @@ class PublicMarketSocket {
     socket.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data as string);
-        if (msg.error) return;
+
+        if (msg.msg_type === "forget_all") {
+          if (this.awaitingForget) {
+            this.flushPendingSubscriptions();
+          }
+          return;
+        }
+
+        if (msg.error) {
+          const failedSym = msg.echo_req?.ticks_history;
+          if (failedSym && failedSym === this.activeSymbol && this.historyRetryCount < 3) {
+            this.historyRetryCount += 1;
+            if (this.historyRetryTimer) clearTimeout(this.historyRetryTimer);
+            this.historyRetryTimer = setTimeout(() => {
+              this.subscribeTicks(this.activeSymbol);
+            }, 450);
+          }
+          return;
+        }
 
         if (msg.msg_type === "history" && msg.history?.prices) {
+          this.historyRetryCount = 0;
           const sym = msg.echo_req?.ticks_history || this.activeSymbol;
           const pipSize = Number(msg.pip_size ?? 2);
           const prices = (msg.history.prices as Array<number | string>).map(Number);
