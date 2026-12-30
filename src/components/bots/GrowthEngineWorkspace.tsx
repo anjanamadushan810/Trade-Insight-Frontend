@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import { executeInstantTrade } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
+import {
+  computeNextCumulativeRecoveryStake,
+  computeRecoveryLadder,
+  getSuggestedMultiplier,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore } from "@/stores/tickStore";
@@ -178,7 +183,7 @@ export function GrowthEngineWorkspace() {
   );
 
   const recommendedMult = useMemo(
-    () => Math.min(50, Math.ceil((1 + 1 / exactProfitFactor) * 100) / 100),
+    () => getSuggestedMultiplier(exactProfitFactor),
     [exactProfitFactor]
   );
 
@@ -190,11 +195,23 @@ export function GrowthEngineWorkspace() {
   }, [autoMatchMult, recommendedMult]);
 
   const activeRecoveryMult = Math.max(1.0, Math.min(50, Number(multInput) || recommendedMult));
+  const useExactCumulative = autoMatchMult || activeRecoveryMult >= recommendedMult - 0.05;
   const isUnderCovered =
     lossAction === "recovery" && activeRecoveryMult < recommendedMult - 0.05;
   const step1CustomStake = Math.round(baseStake * activeRecoveryMult * 100) / 100;
   const step1CustomProfit = Math.round(step1CustomStake * exactProfitFactor * 100) / 100;
   const step1Shortfall = Math.max(0, Math.round((baseStake - step1CustomProfit) * 100) / 100);
+  const accuLadder = useMemo(
+    () =>
+      computeRecoveryLadder(
+        baseStake,
+        activeRecoveryMult,
+        exactProfitFactor,
+        useExactCumulative,
+        Math.min(3, maxConsecLosses)
+      ),
+    [baseStake, activeRecoveryMult, exactProfitFactor, useExactCumulative, maxConsecLosses]
+  );
 
   // Live Accumulator Barrier Calibration & Breach Streak Analytics from Real Ticks
   const analytics = useMemo(() => {
@@ -420,12 +437,12 @@ export function GrowthEngineWorkspace() {
         autoStateRef.current.cumLoss = nextCumLoss;
 
         if (isAuto && lossAction === "recovery") {
-          if (autoMatchMult || activeRecoveryMult >= recommendedMult - 0.05) {
-            // Exact cumulative break-even + target base win recovery stake
-            const targetBaseProfit = baseStake * exactProfitFactor;
-            const exactNext =
-              Math.ceil(((nextCumLoss + targetBaseProfit) / exactProfitFactor) * 100) / 100;
-            autoStateRef.current.currentStake = Math.min(500, Math.max(baseStake, exactNext));
+          if (useExactCumulative) {
+            autoStateRef.current.currentStake = computeNextCumulativeRecoveryStake(
+              baseStake,
+              nextCumLoss,
+              exactProfitFactor
+            );
           } else {
             autoStateRef.current.currentStake = Math.min(
               500,
@@ -1144,21 +1161,28 @@ export function GrowthEngineWorkspace() {
                                 </div>
                               </div>
 
-                              <div className="font-mono-num text-[10.5px] text-[var(--ti-text-muted)]">
-                                Loss 1 recovery stake:{" "}
-                                <strong className="text-[var(--ti-text-primary)]">
-                                  ${step1CustomStake.toFixed(2)}
-                                </strong>{" "}
-                                &rarr; Win returns{" "}
-                                <strong
-                                  style={{
-                                    color: isUnderCovered ? "var(--ti-warning)" : "var(--ti-profit)",
-                                  }}
-                                >
-                                +${step1CustomProfit.toFixed(2)}
-                              </strong>{" "}
-                              vs -${baseStake.toFixed(2)} loss
-                            </div>
+                              <div className="space-y-1">
+                                <div className="font-mono-num text-[10.5px] text-[var(--ti-text-muted)]">
+                                  Loss 1 recovery stake:{" "}
+                                  <strong className="text-[var(--ti-text-primary)]">
+                                    ${step1CustomStake.toFixed(2)}
+                                  </strong>{" "}
+                                  &rarr; Win returns{" "}
+                                  <strong
+                                    style={{
+                                      color: isUnderCovered ? "var(--ti-warning)" : "var(--ti-profit)",
+                                    }}
+                                  >
+                                    +${step1CustomProfit.toFixed(2)}
+                                  </strong>{" "}
+                                  vs -${baseStake.toFixed(2)} loss
+                                </div>
+                                <div className="font-mono-num text-[10px] font-bold text-[#FF5416]">
+                                  Ladder ({useExactCumulative ? "Cumulative Cover" : "Custom ×"}): Base $
+                                  {baseStake.toFixed(2)} &rarr;{" "}
+                                  {accuLadder.stakes.map((s, idx) => `L${idx + 1}: $${s.toFixed(2)}`).join(" → ")}
+                                </div>
+                              </div>
 
                                 {/* Lightweight Warning Pop-up when Multiplier < Exact Coverage */}
                                 {isUnderCovered && !warnDismissed && (

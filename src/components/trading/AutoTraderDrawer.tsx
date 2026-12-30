@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Clock, Loader2, Play, ShieldCheck, TrendingUp, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Clock, Loader2, Play, ShieldCheck, X } from "lucide-react";
 import { startAiAutoTrader } from "@/services/botApi";
+import { getContractProfitFactor, getSuggestedMultiplier } from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import type { DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
+import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
 
 interface AutoTraderDrawerProps {
   open: boolean;
@@ -37,13 +39,22 @@ export function AutoTraderDrawer({
   const [stopLoss, setStopLoss] = useState(String(defaultStopLoss));
   const [durationUnit, setDurationUnit] = useState<DurationUnit>("t");
   const [duration, setDuration] = useState("5");
-  const [multiplier, setMultiplier] = useState("2.1");
+  const [multiplier, setMultiplier] = useState("2.05");
+  const [autoMatchMult, setAutoMatchMult] = useState(true);
   const [maxSteps, setMaxSteps] = useState("5");
   const [confirmReal, setConfirmReal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isActiveSession = ["running", "analyzing", "open_trade", "paused"].includes(live.status);
+  const profitFactor = getContractProfitFactor(contractType);
+  const suggestedMult = getSuggestedMultiplier(profitFactor);
+
+  useEffect(() => {
+    if (autoMatchMult) {
+      setMultiplier(suggestedMult.toFixed(2));
+    }
+  }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
     if (!open || isActiveSession) return;
@@ -53,17 +64,6 @@ export function AutoTraderDrawer({
     setStopLoss(String(defaultStopLoss));
     setError(null);
   }, [open, isActiveSession, currentSymbol, defaultStake, defaultTakeProfit, defaultStopLoss]);
-
-  const ladder = useMemo(() => {
-    const base = Math.max(0.35, Number(stake) || 1);
-    const mult = strategy === "fixed" ? 1 : Math.max(1.1, Number(multiplier) || 2.1);
-    const cap = strategy === "fixed" ? 1 : Math.max(1, Math.min(10, Number(maxSteps) || 5));
-    const steps: number[] = [];
-    for (let i = 0; i < Math.min(4, cap); i++) {
-      steps.push(Math.round(base * Math.pow(mult, i) * 100) / 100);
-    }
-    return steps;
-  }, [stake, strategy, multiplier, maxSteps]);
 
   if (!open) return null;
 
@@ -105,7 +105,7 @@ export function AutoTraderDrawer({
         stop_loss: parsedSl,
         duration: parsedDur,
         duration_unit: durationUnit,
-        multiplier: parsedMult,
+        multiplier: strategy === "fixed" ? 1.1 : Math.max(1.0, Math.min(50, parsedMult || suggestedMult)),
         max_steps: parsedSteps,
         confirm_real: isReal ? confirmReal : false,
       });
@@ -358,64 +358,20 @@ export function AutoTraderDrawer({
             </div>
           </div>
 
-          {strategy !== "fixed" && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                    Multiplier (x)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="1.1"
-                    max="5.0"
-                    value={multiplier}
-                    onChange={(e) => setMultiplier(e.target.value)}
-                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ti-text-secondary)]">
-                    Max Steps
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={maxSteps}
-                    onChange={(e) => setMaxSteps(e.target.value)}
-                    className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div
-                className="rounded-lg border px-2.5 py-2 text-[10.5px]"
-                style={{
-                  borderColor: "var(--ti-border-subtle)",
-                  backgroundColor: "var(--ti-bg-elevated)",
-                }}
-              >
-                <span className="inline-flex items-center gap-1 font-semibold text-[var(--ti-text-secondary)]">
-                  <TrendingUp className="h-3 w-3 text-[#FF5416]" />
-                  <span>Step Sequence:</span>
-                </span>{" "}
-                <span className="font-mono-num font-bold text-[#FF5416]">
-                  {ladder.map((s, idx) => `S${idx + 1} $${s.toFixed(2)}`).join(" → ")}
-                </span>
-              </div>
-            </div>
-          )}
+          <SmartRecoveryControl
+            strategy={strategy}
+            baseStake={Math.max(0.35, Number(stake) || 0.35)}
+            profitFactor={profitFactor}
+            multiplierInput={multiplier}
+            onMultiplierChange={(val, isAuto) => {
+              setAutoMatchMult(isAuto);
+              setMultiplier(val);
+            }}
+            autoMatch={autoMatchMult}
+            maxStepsInput={maxSteps}
+            onMaxStepsChange={setMaxSteps}
+            disabled={isActiveSession}
+          />
 
           {isReal && (
             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#FF5416]/35 bg-[#FF5416]/10 p-3 text-[11px] text-[#FF6B35]">

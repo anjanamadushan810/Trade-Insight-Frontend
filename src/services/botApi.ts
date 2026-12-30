@@ -1,5 +1,10 @@
 import { apiFetch } from "@/services/apiClient";
 import { isLocalUiSandbox } from "@/services/derivOAuth";
+import {
+  computeNextCumulativeRecoveryStake,
+  getContractProfitFactor,
+  getSuggestedMultiplier,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { getBotDisplayName, useBotStore, type TradeLogItem } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -302,10 +307,19 @@ function startLocalSandboxBotLoop(
 ) {
   clearLocalBotTimer(botSlug);
   let step = 0;
+  let cumLoss = 0;
   let currentStake = payload.stake;
   let netPnl = 0;
   let tradesCount = 0;
   let winsCount = 0;
+
+  const profitFactor = getContractProfitFactor(
+    payload.contract_type,
+    payload.barrier,
+    payload.growth_rate
+  );
+  const suggestedMult = getSuggestedMultiplier(profitFactor);
+  const useExactCumulative = payload.multiplier >= suggestedMult - 0.05;
 
   const timer = setInterval(() => {
     const botState = useBotStore.getState().sessionsByBot[botSlug];
@@ -323,6 +337,7 @@ function startLocalSandboxBotLoop(
         stake: currentStake,
         barrier: payload.barrier,
         growth_rate: payload.growth_rate,
+        sim_payout_factor: profitFactor,
         confirm_real: payload.confirm_real,
         bot_slug: botSlug,
       },
@@ -332,16 +347,24 @@ function startLocalSandboxBotLoop(
     tradesCount += 1;
     if (trade.status === "won") {
       winsCount += 1;
+      cumLoss = 0;
       step = payload.strategy === "anti_martingale" ? Math.min(step + 1, payload.max_steps) : 0;
     } else {
+      cumLoss = Math.round((cumLoss + currentStake) * 100) / 100;
       step = payload.strategy === "martingale" ? Math.min(step + 1, payload.max_steps) : 0;
     }
 
     netPnl = Math.round((netPnl + trade.profit) * 100) / 100;
-    currentStake =
-      step === 0
-        ? payload.stake
-        : Math.round(payload.stake * Math.pow(payload.multiplier, step) * 100) / 100;
+    if (step === 0) {
+      currentStake = payload.stake;
+    } else if (payload.strategy === "martingale" && useExactCumulative) {
+      currentStake = computeNextCumulativeRecoveryStake(payload.stake, cumLoss, profitFactor);
+    } else {
+      currentStake = Math.min(
+        500,
+        Math.round(payload.stake * Math.pow(payload.multiplier, step) * 100) / 100
+      );
+    }
 
     let nextStatus = "running";
     if (netPnl >= payload.take_profit) nextStatus = "stopped_tp";
@@ -408,9 +431,14 @@ export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSe
     return session;
   }
 
+  const sanitizedPayload: BotStartPayload = {
+    ...payload,
+    multiplier: Math.min(5, Math.max(1.1, payload.multiplier)),
+  };
+
   const session = await apiFetch<BotSessionResponse>("/api/v1/bots/start", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(sanitizedPayload),
   });
   useBotStore.getState().setActiveSession(session);
   return session;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Clock,
   Info,
@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Square,
-  TrendingUp,
 } from "lucide-react";
 import {
   pauseBotSession,
@@ -19,6 +18,8 @@ import {
   stopAiAutoTrader,
   type ContractKind,
 } from "@/services/botApi";
+import { getContractProfitFactor, getSuggestedMultiplier } from "@/lib/recoveryMath";
+import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
 import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -48,8 +49,6 @@ const DURATION_PRESETS: Record<DurationUnit, { label: string; min: number; max: 
   s: { label: "Seconds", min: 15, max: 300, values: [15, 30, 60, 120] },
   m: { label: "Minutes", min: 1, max: 60, values: [1, 2, 5, 15] },
 };
-
-const MULTIPLIER_PRESETS = [1.5, 2.0, 2.1, 2.5];
 
 interface BotAutoRunnerPanelProps {
   botSlug: string;
@@ -103,6 +102,7 @@ export function BotAutoRunnerPanel({
   const [multiplier, setMultiplier] = useState<string>(String(defaultMultiplier));
   const [maxSteps, setMaxSteps] = useState<string>(String(defaultMaxSteps));
   const [confirmReal, setConfirmReal] = useState(false);
+  const [autoMatchMult, setAutoMatchMult] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,23 +120,17 @@ export function BotAutoRunnerPanel({
 
   const isDigitContract = contractType.startsWith("DIGIT");
   const needsBarrier = ["DIGITOVER", "DIGITUNDER", "DIGITDIFF", "DIGITMATCH"].includes(contractType);
+  const profitFactor = getContractProfitFactor(
+    contractType,
+    needsBarrier ? activeBarrier : undefined
+  );
+  const suggestedMult = getSuggestedMultiplier(profitFactor);
 
-  // Live 4-step stake recovery ladder preview
-  const recoveryLadder = useMemo(() => {
-    const base = Math.max(0.35, Number(stake) || 1);
-    const mult = strategy === "fixed" ? 1 : Math.max(1.1, Number(multiplier) || 2.1);
-    const cap = strategy === "fixed" ? 1 : Math.max(1, Math.min(10, Number(maxSteps) || 5));
-    const steps: number[] = [];
-    const previewCount = Math.min(4, cap);
-    for (let i = 0; i < previewCount; i++) {
-      steps.push(Math.round(base * Math.pow(mult, i) * 100) / 100);
+  useEffect(() => {
+    if (autoMatchMult) {
+      setMultiplier(suggestedMult.toFixed(2));
     }
-    let totalExposure = 0;
-    for (let i = 0; i < cap; i++) {
-      totalExposure += Math.round(base * Math.pow(mult, i) * 100) / 100;
-    }
-    return { steps, cap, totalExposure: Math.round(totalExposure * 100) / 100 };
-  }, [stake, strategy, multiplier, maxSteps]);
+  }, [autoMatchMult, suggestedMult]);
 
   function handleUnitSwitch(unit: DurationUnit) {
     setDurationUnit(unit);
@@ -201,7 +195,7 @@ export function BotAutoRunnerPanel({
         stop_loss: parsedSl,
         duration: parsedDur,
         duration_unit: durationUnit,
-        multiplier: strategy === "fixed" ? 1.1 : Math.max(1.1, Math.min(5, parsedMult || 2.1)),
+        multiplier: strategy === "fixed" ? 1.1 : Math.max(1.0, Math.min(50, parsedMult || suggestedMult)),
         max_steps: strategy === "fixed" ? 1 : Math.max(1, Math.min(10, parsedSteps || 5)),
         barrier: needsBarrier ? String(activeBarrier) : undefined,
         confirm_real: isReal ? confirmReal : false,
@@ -567,102 +561,20 @@ export function BotAutoRunnerPanel({
           })}
         </div>
 
-        {strategy !== "fixed" && (
-          <div className="space-y-2 pt-1">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-[10px] font-semibold text-[var(--ti-text-secondary)]">
-                  Multiplier (Factor)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min="1.1"
-                    max="5"
-                    step="0.1"
-                    disabled={isActive}
-                    value={multiplier}
-                    onChange={(e) => setMultiplier(e.target.value)}
-                    className="font-mono-num w-full rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none disabled:opacity-50"
-                    style={{
-                      borderColor: "var(--ti-border-strong)",
-                      backgroundColor: "var(--ti-bg-surface)",
-                    }}
-                  />
-                  <span className="font-mono-num text-[11px] font-bold text-[#FF5416]">x</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[10px] font-semibold text-[var(--ti-text-secondary)]">
-                  Max Recovery Steps
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="10"
-                  disabled={isActive}
-                  value={maxSteps}
-                  onChange={(e) => setMaxSteps(e.target.value)}
-                  className="font-mono-num w-full rounded-lg border px-2.5 py-1.5 text-xs font-bold outline-none disabled:opacity-50"
-                  style={{
-                    borderColor: "var(--ti-border-strong)",
-                    backgroundColor: "var(--ti-bg-surface)",
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1">
-              {MULTIPLIER_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  disabled={isActive}
-                  onClick={() => setMultiplier(String(m))}
-                  className={`rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold transition ${
-                    Number(multiplier) === m
-                      ? "border-[#FF5416] bg-[#FF5416]/15 text-[#FF5416]"
-                      : "text-[var(--ti-text-muted)]"
-                  }`}
-                  style={
-                    Number(multiplier) === m
-                      ? undefined
-                      : {
-                          borderColor: "var(--ti-border-subtle)",
-                          backgroundColor: "var(--ti-bg-surface)",
-                        }
-                  }
-                >
-                  {m}x
-                </button>
-              ))}
-            </div>
-
-            {/* Live Stake Recovery Ladder Preview */}
-            <div
-              className="rounded-lg border px-2.5 py-2 text-[10px]"
-              style={{
-                borderColor: "var(--ti-border-subtle)",
-                backgroundColor: "var(--ti-bg-surface)",
-              }}
-            >
-              <div className="flex items-center justify-between text-[var(--ti-text-secondary)]">
-                <span className="inline-flex items-center gap-1 font-semibold">
-                  <TrendingUp className="h-3 w-3 text-[#FF5416]" />
-                  <span>Recovery Stake Sequence</span>
-                </span>
-                <span className="font-mono-num font-bold text-[var(--ti-text-primary)]">
-                  Max {recoveryLadder.cap}-step risk: ${recoveryLadder.totalExposure.toFixed(2)}
-                </span>
-              </div>
-              <div className="mt-1 font-mono-num font-bold text-[#FF5416]">
-                {recoveryLadder.steps.map((s, idx) => `S${idx + 1}: $${s.toFixed(2)}`).join(" → ")}
-                {recoveryLadder.cap > 4 ? " → ..." : ""}
-              </div>
-            </div>
-          </div>
-        )}
+        <SmartRecoveryControl
+          strategy={strategy}
+          baseStake={Math.max(0.35, Number(stake) || 0.35)}
+          profitFactor={profitFactor}
+          multiplierInput={multiplier}
+          onMultiplierChange={(val, isAuto) => {
+            setAutoMatchMult(isAuto);
+            setMultiplier(val);
+          }}
+          autoMatch={autoMatchMult}
+          maxStepsInput={maxSteps}
+          onMaxStepsChange={setMaxSteps}
+          disabled={isActive}
+        />
       </div>
 
       {/* Real-account safety confirmation */}

@@ -18,11 +18,17 @@ import {
 } from "lucide-react";
 import { executeInstantTrade, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
+import {
+  computeNextCumulativeRecoveryStake,
+  getContractProfitFactor,
+  getSuggestedMultiplier,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore, type TickPoint } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
+import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type VaultTradeMode =
@@ -322,7 +328,8 @@ export function PatternVaultWorkspace() {
   const [tpInput, setTpInput] = useState<string>("35");
   const [slInput, setSlInput] = useState<string>("10");
   const [recoveryMode, setRecoveryMode] = useState<RecoveryMode>("martingale");
-  const [multInput, setMultInput] = useState<string>("2.1");
+  const [multInput, setMultInput] = useState<string>("2.05");
+  const [autoMatchMult, setAutoMatchMult] = useState<boolean>(true);
   const [stepsInput, setStepsInput] = useState<string>("6");
   const [confirmReal, setConfirmReal] = useState(false);
 
@@ -333,6 +340,7 @@ export function PatternVaultWorkspace() {
   const [peakStake, setPeakStake] = useState<number>(0.35);
   const [currentStake, setCurrentStake] = useState<number>(0.35);
   const [step, setStep] = useState<number>(0);
+  const [cumLoss, setCumLoss] = useState<number>(0);
   const [winsCount, setWinsCount] = useState<number>(0);
   const [tradesCount, setTradesCount] = useState<number>(0);
   const [consoleTab, setConsoleTab] = useState<"scanner" | "contracts">("scanner");
@@ -368,8 +376,21 @@ export function PatternVaultWorkspace() {
   const baseStake = Math.max(0.35, Number(stakeInput) || 0.35);
   const targetProfit = Math.max(0.5, Number(tpInput) || 35);
   const stopLoss = Math.max(0.35, Number(slInput) || 10);
-  const multiplier = Math.max(1.1, Math.min(15, Number(multInput) || 2.1));
+  const profitFactor = getContractProfitFactor(
+    tradeMode as ContractKind,
+    usesBarrier ? barrier : undefined
+  );
+  const suggestedMult = getSuggestedMultiplier(profitFactor);
+  const multiplier = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
+  const useExactCumulative =
+    recoveryMode === "martingale" && multiplier >= suggestedMult - 0.05;
   const maxSteps = Math.max(1, Math.min(10, Math.round(Number(stepsInput) || 6)));
+
+  useEffect(() => {
+    if (autoMatchMult) {
+      setMultInput(suggestedMult.toFixed(2));
+    }
+  }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
     if (market && symbol !== market) {
@@ -466,6 +487,7 @@ export function PatternVaultWorkspace() {
         duration: tickDuration,
         duration_unit: "t",
         barrier: usesBarrier ? String(activeBarrierNum) : undefined,
+        sim_payout_factor: profitFactor,
         confirm_real: isReal ? confirmReal : false,
         bot_slug: "strategy-vault",
       });
@@ -474,6 +496,7 @@ export function PatternVaultWorkspace() {
       const nextPnl = Math.round((sessionPnl + trade.profit) * 100) / 100;
       const nextTrades = tradesCount + 1;
       const nextWins = winsCount + (won ? 1 : 0);
+      const nextCumLoss = won ? 0 : Math.round((cumLoss + stakeToUse) * 100) / 100;
 
       let nextStep = step;
       if (recoveryMode === "fixed") {
@@ -484,16 +507,24 @@ export function PatternVaultWorkspace() {
         nextStep = won ? Math.min(step + 1, maxSteps) : 0;
       }
 
-      const nextStake =
-        nextStep === 0
-          ? baseStake
-          : Math.min(500, Math.round(baseStake * Math.pow(multiplier, nextStep) * 100) / 100);
+      let nextStake = baseStake;
+      if (nextStep > 0) {
+        if (recoveryMode === "martingale" && useExactCumulative) {
+          nextStake = computeNextCumulativeRecoveryStake(baseStake, nextCumLoss, profitFactor);
+        } else {
+          nextStake = Math.min(
+            500,
+            Math.round(baseStake * Math.pow(multiplier, nextStep) * 100) / 100
+          );
+        }
+      }
 
       setSessionPnl(nextPnl);
       setLastReturn(trade.profit);
       setTradesCount(nextTrades);
       setWinsCount(nextWins);
       setStep(nextStep);
+      setCumLoss(nextCumLoss);
       setCurrentStake(nextStake);
       setPeakStake((prev) => Math.max(prev, stakeToUse));
 
@@ -614,12 +645,14 @@ export function PatternVaultWorkspace() {
       setSessionPnl(0);
       setLastReturn(0);
       setStep(0);
+      setCumLoss(0);
       setCurrentStake(Math.round(s * 100) / 100);
       setPeakStake(Math.round(s * 100) / 100);
       setWinsCount(0);
       setTradesCount(0);
     } else if (runStatus === "standby") {
       setStartBalance(activeBalance ?? effectiveCurBal);
+      setCumLoss(0);
       setCurrentStake(Math.round(s * 100) / 100);
       setPeakStake(Math.round(s * 100) / 100);
     }
@@ -641,6 +674,7 @@ export function PatternVaultWorkspace() {
     setSessionPnl(0);
     setLastReturn(0);
     setStep(0);
+    setCumLoss(0);
     setCurrentStake(baseStake);
     setPeakStake(baseStake);
     setWinsCount(0);
@@ -1644,47 +1678,20 @@ export function PatternVaultWorkspace() {
                       ))}
                     </div>
 
-                    {recoveryMode !== "fixed" && (
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                            Multiplier (x)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="1.1"
-                            max="15"
-                            disabled={isLocked}
-                            value={multInput}
-                            onChange={(e) => setMultInput(e.target.value)}
-                            className="font-mono-num w-full rounded-xl border px-3 py-1.5 font-bold outline-none focus:border-[#FF5416] disabled:opacity-60"
-                            style={{
-                              borderColor: "var(--ti-border-strong)",
-                              backgroundColor: "var(--ti-bg-elevated)",
-                            }}
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                            Max Steps
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            max="10"
-                            disabled={isLocked}
-                            value={stepsInput}
-                            onChange={(e) => setStepsInput(e.target.value)}
-                            className="font-mono-num w-full rounded-xl border px-3 py-1.5 font-bold outline-none focus:border-[#FF5416] disabled:opacity-60"
-                            style={{
-                              borderColor: "var(--ti-border-strong)",
-                              backgroundColor: "var(--ti-bg-elevated)",
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )}
+                    <SmartRecoveryControl
+                      strategy={recoveryMode}
+                      baseStake={baseStake}
+                      profitFactor={profitFactor}
+                      multiplierInput={multInput}
+                      onMultiplierChange={(val, isAuto) => {
+                        setAutoMatchMult(isAuto);
+                        setMultInput(val);
+                      }}
+                      autoMatch={autoMatchMult}
+                      maxStepsInput={stepsInput}
+                      onMaxStepsChange={setStepsInput}
+                      disabled={isLocked}
+                    />
                   </div>
 
                   {isReal && (
