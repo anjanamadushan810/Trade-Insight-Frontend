@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowLeft,
   Crosshair,
+  Hand,
   Keyboard,
   Loader2,
   Minus,
@@ -35,8 +36,19 @@ const DERIV_PUBLIC_WS_URL =
 
 type MarketGroup = "core12" | "jump";
 type PadClickMode = "DIGITDIFF" | "DIGITMATCH";
+type PadExecTab = "manual" | "auto";
+type ManualTapBehavior = "instant" | "arm";
+type AutoTargetMode = "DIGITDIFF" | "PARITY" | "DIGITMATCH";
 type RecoveryStrategy = "fixed" | "martingale" | "anti_martingale";
 type SampleWindow = 50 | 100 | 250;
+
+interface ArmedMatrixSelection {
+  symbol: string;
+  shortName: string;
+  contractType: ContractKind;
+  barrier?: number;
+  metricText?: string;
+}
 
 interface PadMarketMeta {
   symbol: string;
@@ -102,6 +114,11 @@ export function QuickDigitPadWorkspace() {
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
 
   const [marketGroup, setMarketGroup] = useState<MarketGroup>("core12");
+  const [execTab, setExecTab] = useState<PadExecTab>("manual");
+  const [manualTapBehavior, setManualTapBehavior] = useState<ManualTapBehavior>("instant");
+  const [armedTile, setArmedTile] = useState<ArmedMatrixSelection | null>(null);
+  const [autoTargetMode, setAutoTargetMode] = useState<AutoTargetMode>("DIGITDIFF");
+  const [autoIntervalMs, setAutoIntervalMs] = useState<number>(2400);
   const [clickMode, setClickMode] = useState<PadClickMode>("DIGITDIFF");
   const [sampleWindow, setSampleWindow] = useState<SampleWindow>(100);
   const [durationTicks, setDurationTicks] = useState<number>(1);
@@ -157,7 +174,13 @@ export function QuickDigitPadWorkspace() {
   const baseStake = Math.max(0.35, Math.round((Number(stakeInput) || 1) * 100) / 100);
   const targetProfit = Math.max(0.5, Number(tpInput) || 25);
   const stopLoss = Math.max(0.35, Number(slInput) || 25);
-  const profitFactor = getContractProfitFactor(clickMode);
+  const activeContractForCalc: ContractKind =
+    execTab === "auto"
+      ? autoTargetMode === "PARITY"
+        ? "DIGITEVEN"
+        : autoTargetMode
+      : armedTile?.contractType ?? clickMode;
+  const profitFactor = getContractProfitFactor(activeContractForCalc);
   const suggestedMult = getSuggestedMultiplier(profitFactor);
   const maxSteps = Math.max(1, Math.min(10, Math.round(Number(maxStepsInput) || 4)));
 
@@ -638,13 +661,16 @@ export function QuickDigitPadWorkspace() {
     ]
   );
 
-  // Optional hands-free Auto Best-Edge Sniper (picks top Differs/Matches edge every 2.4s)
+  // Optional hands-free Auto Best-Edge Sniper
   const autoSnipeRef = useRef<(() => void) | null>(null);
   autoSnipeRef.current = () => {
     if (!autoSniping || haltReason) return;
     const pick =
-      topRadarPicks.find((p) => p.contractType === clickMode) ??
-      topRadarPicks[0];
+      autoTargetMode === "PARITY"
+        ? topRadarPicks.find(
+            (p) => p.contractType === "DIGITEVEN" || p.contractType === "DIGITODD"
+          ) ?? topRadarPicks[0]
+        : topRadarPicks.find((p) => p.contractType === autoTargetMode) ?? topRadarPicks[0];
     if (!pick) return;
     void executeTileTrade(
       pick.symbol,
@@ -660,9 +686,23 @@ export function QuickDigitPadWorkspace() {
     autoSnipeRef.current?.();
     const timer = setInterval(() => {
       autoSnipeRef.current?.();
-    }, 2400);
+    }, autoIntervalMs);
     return () => clearInterval(timer);
-  }, [autoSniping]);
+  }, [autoSniping, autoIntervalMs]);
+
+  function handleMatrixCellClick(selection: ArmedMatrixSelection) {
+    setArmedTile(selection);
+    if (execTab === "manual" && manualTapBehavior === "arm") {
+      return;
+    }
+    void executeTileTrade(
+      selection.symbol,
+      selection.shortName,
+      selection.contractType,
+      selection.barrier,
+      selection.metricText
+    );
+  }
 
   function handleResetSession() {
     setAutoSniping(false);
@@ -1036,25 +1076,33 @@ export function QuickDigitPadWorkspace() {
                                   }
                                   onMouseLeave={() => setHoverCell(null)}
                                   onClick={() =>
-                                    void executeTileTrade(
-                                      row.meta.symbol,
-                                      row.meta.shortName,
-                                      clickMode,
-                                      digit,
-                                      pct !== null ? `${pct}%` : undefined
-                                    )
+                                    handleMatrixCellClick({
+                                      symbol: row.meta.symbol,
+                                      shortName: row.meta.shortName,
+                                      contractType: clickMode,
+                                      barrier: digit,
+                                      metricText: pct !== null ? `${pct}%` : undefined,
+                                    })
                                   }
                                   title={
                                     isReady
-                                      ? `Fire ${row.meta.shortName} · ${
+                                      ? `${
+                                          execTab === "manual" && manualTapBehavior === "arm"
+                                            ? "Select"
+                                            : "Fire"
+                                        } ${row.meta.shortName} · ${
                                           clickMode === "DIGITDIFF" ? "Differs" : "Matches"
                                         } ${digit} (${pct}%) @ $${currentStake.toFixed(2)}`
                                       : "Loading tick history..."
                                   }
                                   className={`relative flex h-9 w-full items-center justify-center rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:cursor-wait disabled:opacity-45 ${
-                                    hoverCell?.col === String(digit) && !isBestEdge && !isDangerEdge
-                                      ? "border-[#FF5416]/50"
-                                      : ""
+                                    armedTile?.symbol === row.meta.symbol &&
+                                    armedTile.contractType === clickMode &&
+                                    armedTile.barrier === digit
+                                      ? "ring-2 ring-[#FF5416] ring-offset-1 ring-offset-transparent"
+                                      : hoverCell?.col === String(digit) && !isBestEdge && !isDangerEdge
+                                        ? "border-[#FF5416]/50"
+                                        : ""
                                   }`}
                                   style={
                                     isBestEdge
@@ -1125,16 +1173,25 @@ export function QuickDigitPadWorkspace() {
                               }
                               onMouseLeave={() => setHoverCell(null)}
                               onClick={() =>
-                                void executeTileTrade(
-                                  row.meta.symbol,
-                                  row.meta.shortName,
-                                  "DIGITEVEN",
-                                  undefined,
-                                  row.evenPct !== null ? `Even ${row.evenPct}%` : undefined
-                                )
+                                handleMatrixCellClick({
+                                  symbol: row.meta.symbol,
+                                  shortName: row.meta.shortName,
+                                  contractType: "DIGITEVEN",
+                                  metricText:
+                                    row.evenPct !== null ? `Even ${row.evenPct}%` : undefined,
+                                })
                               }
-                              title={`Fire ${row.meta.shortName} · EVEN (${row.evenPct ?? "--"}%)`}
-                              className="relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45"
+                              title={`${
+                                execTab === "manual" && manualTapBehavior === "arm"
+                                  ? "Select"
+                                  : "Fire"
+                              } ${row.meta.shortName} · EVEN (${row.evenPct ?? "--"}%)`}
+                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${
+                                armedTile?.symbol === row.meta.symbol &&
+                                armedTile.contractType === "DIGITEVEN"
+                                  ? "ring-2 ring-cyan-400"
+                                  : ""
+                              }`}
                               style={{
                                 borderColor:
                                   row.evenPct !== null && row.evenPct >= 56
@@ -1174,16 +1231,25 @@ export function QuickDigitPadWorkspace() {
                               }
                               onMouseLeave={() => setHoverCell(null)}
                               onClick={() =>
-                                void executeTileTrade(
-                                  row.meta.symbol,
-                                  row.meta.shortName,
-                                  "DIGITODD",
-                                  undefined,
-                                  row.oddPct !== null ? `Odd ${row.oddPct}%` : undefined
-                                )
+                                handleMatrixCellClick({
+                                  symbol: row.meta.symbol,
+                                  shortName: row.meta.shortName,
+                                  contractType: "DIGITODD",
+                                  metricText:
+                                    row.oddPct !== null ? `Odd ${row.oddPct}%` : undefined,
+                                })
                               }
-                              title={`Fire ${row.meta.shortName} · ODD (${row.oddPct ?? "--"}%)`}
-                              className="relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45"
+                              title={`${
+                                execTab === "manual" && manualTapBehavior === "arm"
+                                  ? "Select"
+                                  : "Fire"
+                              } ${row.meta.shortName} · ODD (${row.oddPct ?? "--"}%)`}
+                              className={`relative flex h-9 w-full flex-col items-center justify-center overflow-hidden rounded-xl border font-mono-num text-xs font-extrabold transition cursor-pointer disabled:opacity-45 ${
+                                armedTile?.symbol === row.meta.symbol &&
+                                armedTile.contractType === "DIGITODD"
+                                  ? "ring-2 ring-amber-400"
+                                  : ""
+                              }`}
                               style={{
                                 borderColor:
                                   row.oddPct !== null && row.oddPct >= 56
@@ -1233,7 +1299,7 @@ export function QuickDigitPadWorkspace() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-[var(--ti-accent-primary)]" />
-                    <h2 className="text-sm font-extrabold">Pad Controls &amp; Smart Recovery</h2>
+                    <h2 className="text-sm font-extrabold">Execution Mode &amp; Smart Recovery</h2>
                   </div>
                   <button
                     type="button"
@@ -1249,39 +1315,188 @@ export function QuickDigitPadWorkspace() {
                   </button>
                 </div>
 
-                {/* Click Contract Mode */}
-                <div>
-                  <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                    Tile Click Action (0–9 Digits)
-                  </label>
-                  <div
-                    className="grid grid-cols-2 gap-1 rounded-xl border p-1"
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
+                {/* Manual vs Auto Bot Mode Switch */}
+                <div
+                  className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                  style={{
+                    borderColor: "var(--ti-border-subtle)",
+                    backgroundColor: "var(--ti-bg-elevated)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={autoSniping}
+                    onClick={() => setExecTab("manual")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${
+                      execTab === "manual"
+                        ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
+                        : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                    }`}
                   >
-                    {(
-                      [
-                        { id: "DIGITDIFF", label: "Digit Differs (+9.6%)" },
-                        { id: "DIGITMATCH", label: "Digit Matches (+800%)" },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setClickMode(m.id)}
-                        className={`rounded-lg py-1.5 text-xs font-extrabold transition cursor-pointer ${
-                          clickMode === m.id
-                            ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
-                            : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
+                    <Hand className="h-3.5 w-3.5" />
+                    <span>Manual Mode</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExecTab("auto")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-extrabold transition cursor-pointer ${
+                      execTab === "auto"
+                        ? "bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
+                        : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    <span>Auto Bot</span>
+                  </button>
                 </div>
+
+                {execTab === "manual" ? (
+                  <div className="space-y-3">
+                    {/* Click Contract Mode */}
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                        Matrix Digit Click Contract (0–9 Tiles)
+                      </label>
+                      <div
+                        className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        {(
+                          [
+                            { id: "DIGITDIFF", label: "Digit Differs (+9.6%)" },
+                            { id: "DIGITMATCH", label: "Digit Matches (+800%)" },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setClickMode(m.id)}
+                            className={`rounded-lg py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                              clickMode === m.id
+                                ? "bg-[var(--ti-bg-surface)] text-[var(--ti-accent-primary)] shadow-sm"
+                                : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Instant Tap vs Select & Confirm */}
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                        Manual Tap Behavior
+                      </label>
+                      <div
+                        className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setManualTapBehavior("instant")}
+                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            manualTapBehavior === "instant"
+                              ? "bg-[var(--ti-accent-primary)] text-white"
+                              : "text-[var(--ti-text-secondary)]"
+                          }`}
+                        >
+                          Instant 1-Tap Buy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setManualTapBehavior("arm")}
+                          className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            manualTapBehavior === "arm"
+                              ? "bg-[var(--ti-accent-primary)] text-white"
+                              : "text-[var(--ti-text-secondary)]"
+                          }`}
+                        >
+                          Select &amp; Confirm Buy
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                        Auto Sniper Target Strategy
+                      </label>
+                      <div
+                        className="grid grid-cols-3 gap-1 rounded-xl border p-1"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        {(
+                          [
+                            { id: "DIGITDIFF", label: "Best Differs" },
+                            { id: "PARITY", label: "Even / Odd" },
+                            { id: "DIGITMATCH", label: "Hot Matches" },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={autoSniping}
+                            onClick={() => {
+                              setAutoTargetMode(opt.id);
+                              if (opt.id !== "PARITY") setClickMode(opt.id);
+                            }}
+                            className={`rounded-lg py-1.5 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                              autoTargetMode === opt.id
+                                ? "bg-[var(--ti-bg-surface)] text-[var(--ti-accent-primary)] shadow-sm"
+                                : "text-[var(--ti-text-secondary)]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                        Auto Execution Speed
+                      </label>
+                      <div
+                        className="grid grid-cols-3 gap-1 rounded-xl border p-1"
+                        style={{
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                        }}
+                      >
+                        {[
+                          { ms: 1800, label: "Fast 1.8s" },
+                          { ms: 2400, label: "Normal 2.4s" },
+                          { ms: 4000, label: "Safe 4.0s" },
+                        ].map((sp) => (
+                          <button
+                            key={sp.ms}
+                            type="button"
+                            disabled={autoSniping}
+                            onClick={() => setAutoIntervalMs(sp.ms)}
+                            className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                              autoIntervalMs === sp.ms
+                                ? "bg-[var(--ti-accent-primary)] text-white"
+                                : "text-[var(--ti-text-secondary)]"
+                            }`}
+                          >
+                            {sp.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Base Stake + Ticks Window + Duration */}
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
@@ -1502,35 +1717,100 @@ export function QuickDigitPadWorkspace() {
                   </label>
                 )}
 
-                {/* Hands-Free Auto Best-Edge Sniper Trigger */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!user) {
-                      openConnectModal();
-                      return;
-                    }
-                    if (haltReason) return;
-                    setAutoSniping((prev) => !prev);
-                  }}
-                  className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${
-                    autoSniping
-                      ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
-                      : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-[0_10px_24px_-8px_rgba(255,84,22,0.55)] hover:brightness-110"
-                  }`}
-                >
-                  {autoSniping ? (
-                    <>
-                      <Square className="h-3.5 w-3.5 fill-current" />
-                      <span>Stop Auto-Edge Sniper</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="h-3.5 w-3.5" />
-                      <span>Run Auto-Snipe Best Edge (Every 2.4s)</span>
-                    </>
-                  )}
-                </button>
+                {/* Primary Execution Trigger: Manual Buy Ticket OR Auto Bot Toggle */}
+                {execTab === "manual" ? (
+                  <div
+                    className="space-y-2 rounded-xl border p-2.5"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-[var(--ti-text-secondary)]">
+                        {armedTile ? "Selected Matrix Target:" : "Manual Quick Target:"}
+                      </span>
+                      <span className="font-mono-num font-extrabold text-[var(--ti-accent-primary)]">
+                        {armedTile
+                          ? `${armedTile.shortName} · ${
+                              armedTile.contractType === "DIGITDIFF"
+                                ? `Differs ${armedTile.barrier}`
+                                : armedTile.contractType === "DIGITMATCH"
+                                  ? `Matches ${armedTile.barrier}`
+                                  : armedTile.contractType === "DIGITEVEN"
+                                    ? "EVEN"
+                                    : "ODD"
+                            }${armedTile.metricText ? ` (${armedTile.metricText})` : ""}`
+                          : topRadarPicks[0]
+                            ? `${topRadarPicks[0].label} (${topRadarPicks[0].metricText})`
+                            : "Tap any cell above"}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(executingKey) || (!armedTile && !topRadarPicks[0])}
+                      onClick={() => {
+                        const target =
+                          armedTile ??
+                          (topRadarPicks[0]
+                            ? {
+                                symbol: topRadarPicks[0].symbol,
+                                shortName: topRadarPicks[0].shortName,
+                                contractType: topRadarPicks[0].contractType,
+                                barrier: topRadarPicks[0].barrier,
+                                metricText: topRadarPicks[0].metricText,
+                              }
+                            : null);
+                        if (!target) return;
+                        void executeTileTrade(
+                          target.symbol,
+                          target.shortName,
+                          target.contractType,
+                          target.barrier,
+                          target.metricText
+                        );
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] py-2.5 text-xs font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(255,84,22,0.55)] transition hover:brightness-110 cursor-pointer disabled:opacity-50"
+                    >
+                      <Hand className="h-3.5 w-3.5" />
+                      <span>
+                        {executingKey
+                          ? "Executing Manual Order..."
+                          : `Buy Manual Trade ($${currentStake.toFixed(2)})`}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user) {
+                        openConnectModal();
+                        return;
+                      }
+                      if (haltReason) return;
+                      setAutoSniping((prev) => !prev);
+                    }}
+                    className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                      autoSniping
+                        ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
+                        : "bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] text-white shadow-[0_10px_24px_-8px_rgba(255,84,22,0.55)] hover:brightness-110"
+                    }`}
+                  >
+                    {autoSniping ? (
+                      <>
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                        <span>Stop Auto Bot</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-3.5 w-3.5" />
+                        <span>Start Auto-Edge Bot</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
 
               {/* Right 7 Cols: Live Telemetry & Quick Snipe History */}
