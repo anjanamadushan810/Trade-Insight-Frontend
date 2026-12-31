@@ -139,23 +139,23 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
 
   matrixGrid: {
     title: "Matrix Grid — Cycle Recovery & Auto-Fire Guide",
-    subtitle: "High-win-rate Differs / Matches across 10 markets with exact per-market break-even math.",
-    exampleTitle: "Example: Base $2.00 · Digit Differs (+9.6% = +$0.19) across 10 Markets",
+    subtitle: "10-Market Rise/Fall or Digits (Safe/High/Max) with exact per-market break-even recovery.",
+    exampleTitle: "Example: Base $2.00 · Rise (+85% = +$1.70) across 10 Markets",
     exampleStream: [
       { label: "R1: 10 Markets × $2.00 ($20 Total)", tone: "neutral" },
-      { label: "7 Won (+$1.33) -> Paused ✓", tone: "profit" },
+      { label: "7 Won (+$11.90) -> Paused ✓", tone: "profit" },
       { label: "3 Lost (-$6.00)", tone: "danger" },
-      { label: "R2: Fires ONLY 3 Lost @ $22.84 ea", tone: "accent" },
-      { label: "All 3 Win -> Net +$1.91 Cycle Profit!", tone: "profit" },
+      { label: "R2: Fires ONLY 3 Lost @ $4.36 ea", tone: "accent" },
+      { label: "All 3 Win -> Net +$17.00 Cycle Profit!", tone: "profit" },
     ],
     cards: [
       {
-        title: "Why Recovery Stake Jumps to $22.84 on Differs",
+        title: "Rise/Fall vs Digits (Safe / High / Max)",
         badge: "Exact Formula",
         tone: "accent",
         bullets: [
-          "Differs pays ~9.6% (+$0.19 per $2). Simply doubling ($4) only wins +$0.38 and leaves -$1.62 unrecovered!",
-          "Matrix Grid solves: ($2.00 Loss + $0.19 Target) ÷ 0.096 = $22.84 so ONE Differs win wipes the full loss + profit.",
+          "Rise/Fall pays ~85% (+$1.70 per $2). Digits Safe (Over 0 / Under 9 = 90%) pays ~7%; High = 22%; Max = 60%.",
+          "Recovery formula: (Market Cum Loss + Target Win) ÷ Payout Rate, safely capped by Max Steps / Market and $5,000.",
         ],
       },
       {
@@ -164,11 +164,11 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
         tone: "profit",
         bullets: [
           "Already-won markets show green `✓ Won` and skip Round 2+ so they never risk losing back profits mid-recovery.",
-          "All trades execute in parallel via backend batching.",
+          "Auto-Fire stops automatically once all armed markets win their cycle.",
         ],
       },
     ],
-    tip: "Differs recovery requires high bankroll headroom (~11.4x per step); test with $0.35–$1.00 base first!",
+    tip: "Digits Safe (7% payout) scales steeply on rare losses (~15x per step); keep Max Steps at 2–3 or start with $0.35–$2.00 base!",
   },
 
   quickDigitPad: {

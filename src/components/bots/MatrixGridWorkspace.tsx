@@ -24,6 +24,12 @@ import {
 } from "lucide-react";
 import { executeBatchTrades, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
+import {
+  computeMaxFeasibleSteps,
+  computeNextCumulativeRecoveryStake,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
@@ -83,6 +89,7 @@ const RISE_FALL_PAYOUT_FACTOR = 0.85;
 interface MarketCycleTrack {
   wins: number;
   losses: number;
+  recoveryStep: number;
   cumLoss: number;
   wonInCycle: boolean;
   nextStake: number;
@@ -121,6 +128,7 @@ export function MatrixGridWorkspace() {
 
   // Cycle Recovery (automatic martingale recovery per lost market) + Auto-Fire
   const [cycleRecovery, setCycleRecovery] = useState(true);
+  const [maxRecoverySteps, setMaxRecoverySteps] = useState<string>("4");
   const [autoFire, setAutoFire] = useState(false);
   const [autoFireSec, setAutoFireSec] = useState<3 | 5 | 8>(5);
   const [confirmReal, setConfirmReal] = useState(false);
@@ -138,6 +146,9 @@ export function MatrixGridWorkspace() {
   const [tickDirs, setTickDirs] = useState<Record<string, Array<"up" | "down">>>({});
   const prevSpotsRef = useRef<Record<string, number>>({});
   const fireBasketRef = useRef<(() => Promise<void>) | null>(null);
+  const connectModalRef = useRef<(() => void) | null>(null);
+  const inFlightRef = useRef(false);
+  const basketSeqRef = useRef(0);
 
   useEffect(() => {
     publicMarketSocket.subscribeMultiMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
@@ -231,10 +242,32 @@ export function MatrixGridWorkspace() {
 
   const eachWinPays = Math.round(baseStake * activeContract.payoutFactor * 100) / 100;
 
+  const stepCapInfo = useMemo(
+    () =>
+      computeMaxFeasibleSteps(
+        baseStake,
+        1 + 1 / Math.max(0.01, activeContract.payoutFactor),
+        activeContract.payoutFactor,
+        true,
+        MAX_DERIV_STAKE
+      ),
+    [baseStake, activeContract.payoutFactor]
+  );
+  const parsedMaxSteps = Math.max(
+    1,
+    Math.min(
+      MAX_RECOVERY_STEPS_UI,
+      stepCapInfo.maxFeasibleSteps || 1,
+      Math.round(Number(maxRecoverySteps) || 4)
+    )
+  );
+
   function stepStake(delta: number) {
+    if (autoFire) return;
     const cur = Number(stakePerTrade) || 2;
     const next = Math.max(0.35, Math.round((cur + delta) * 100) / 100);
     setStakePerTrade(Number.isInteger(next) ? String(next) : next.toFixed(2));
+    if (cycleBaskets > 0) resetCycle();
   }
 
   function resetCycle() {
@@ -245,13 +278,17 @@ export function MatrixGridWorkspace() {
   }
 
   function toggleMarket(sym: string) {
+    if (autoFire) return;
     setSelectedMarkets((prev) =>
       prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym]
     );
   }
 
-  async function handleFireBasket(openConnectModal?: () => void) {
-    if (busy) return;
+  async function handleFireBasket(
+    openConnectModal?: () => void,
+    options?: { forceFreshCycle?: boolean }
+  ) {
+    if (busy || inFlightRef.current) return;
     setErrorMsg(null);
 
     if (!user) {
@@ -266,7 +303,10 @@ export function MatrixGridWorkspace() {
       return;
     }
 
-    if (isCycleDone) {
+    const forceFreshCycle = Boolean(options?.forceFreshCycle);
+    const activeTracksSnapshot = forceFreshCycle ? {} : marketTracks;
+
+    if (!forceFreshCycle && isCycleDone) {
       resetCycle();
       return;
     }
@@ -284,16 +324,21 @@ export function MatrixGridWorkspace() {
       return;
     }
 
-    const roundTargets = [...activeRoundMarkets];
+    const roundTargets = forceFreshCycle
+      ? [...selectedMarkets]
+      : cycleRecovery
+        ? selectedMarkets.filter((m) => !activeTracksSnapshot[m]?.wonInCycle)
+        : [...selectedMarkets];
     if (roundTargets.length === 0) return;
 
+    inFlightRef.current = true;
     setBusy(true);
     try {
       const legsPayload = roundTargets.map((mkt) => {
-        const tr = marketTracks[mkt];
+        const tr = activeTracksSnapshot[mkt];
         const legStake =
           cycleRecovery && tr && !tr.wonInCycle && tr.cumLoss > 0
-            ? Math.min(5000, Math.max(0.35, tr.nextStake))
+            ? Math.min(MAX_DERIV_STAKE, Math.max(0.35, tr.nextStake))
             : stakeVal;
         return {
           market: mkt,
@@ -316,9 +361,8 @@ export function MatrixGridWorkspace() {
         "matrix-grid"
       );
 
-      const nextTracks: Record<string, MarketCycleTrack> = { ...marketTracks };
-      const targetWinProfit = stakeVal * activeContract.payoutFactor;
-      const payoutFactor = Math.max(0.05, activeContract.payoutFactor);
+      const nextTracks: Record<string, MarketCycleTrack> = { ...activeTracksSnapshot };
+      let stepCapHitMarkets = 0;
 
       res.trades.forEach((tr, idx) => {
         const mkt = tr.market || roundTargets[idx];
@@ -326,6 +370,7 @@ export function MatrixGridWorkspace() {
         const prev = nextTracks[mkt] ?? {
           wins: 0,
           losses: 0,
+          recoveryStep: 0,
           cumLoss: 0,
           wonInCycle: false,
           nextStake: stakeVal,
@@ -336,37 +381,46 @@ export function MatrixGridWorkspace() {
           nextTracks[mkt] = {
             wins: prev.wins + 1,
             losses: prev.losses,
+            recoveryStep: 0,
             cumLoss: 0,
             wonInCycle: cycleRecovery,
             nextStake: stakeVal,
           };
         } else {
+          const nextRecoveryStep = prev.recoveryStep + 1;
           const nextCumLoss = Math.round((prev.cumLoss + legStake) * 100) / 100;
-          // Exact break-even + target cycle profit recovery stake
-          const exactRecovery =
-            Math.ceil(((nextCumLoss + targetWinProfit) / payoutFactor) * 100) / 100;
+          const exceededMaxSteps = cycleRecovery && nextRecoveryStep > parsedMaxSteps;
+          if (exceededMaxSteps) {
+            stepCapHitMarkets += 1;
+          }
+          const exactRecovery = computeNextCumulativeRecoveryStake(
+            stakeVal,
+            nextCumLoss,
+            activeContract.payoutFactor,
+            MAX_DERIV_STAKE
+          );
           nextTracks[mkt] = {
             wins: prev.wins,
             losses: prev.losses + 1,
-            cumLoss: nextCumLoss,
+            recoveryStep: exceededMaxSteps ? 0 : nextRecoveryStep,
+            cumLoss: exceededMaxSteps ? 0 : nextCumLoss,
             wonInCycle: false,
-            nextStake: cycleRecovery
-              ? Math.min(5000, Math.max(stakeVal, exactRecovery))
-              : stakeVal,
+            nextStake: cycleRecovery && !exceededMaxSteps ? exactRecovery : stakeVal,
           };
         }
       });
 
       setMarketTracks(nextTracks);
-      const nextCyclePnl = Math.round((cyclePnl + res.total_profit) * 100) / 100;
-      const nextCycleBaskets = cycleBaskets + 1;
+      const nextCyclePnl = Math.round(((forceFreshCycle ? 0 : cyclePnl) + res.total_profit) * 100) / 100;
+      const nextCycleBaskets = (forceFreshCycle ? 0 : cycleBaskets) + 1;
       setCyclePnl(nextCyclePnl);
       setCycleBaskets(nextCycleBaskets);
       setSessionPnl((prev) => Math.round((prev + res.total_profit) * 100) / 100);
 
+      basketSeqRef.current += 1;
       const nextRow: BasketHistoryRow = {
-        index: (basketHistory[0]?.index ?? 0) + 1,
-        id: Date.now(),
+        index: basketSeqRef.current,
+        id: basketSeqRef.current,
         time: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -390,17 +444,22 @@ export function MatrixGridWorkspace() {
       addConsoleEntry({
         level: res.total_profit >= 0 ? "success" : "warn",
         category: "trades",
-        message: `Matrix Grid (${activeContract.shortLabel}): ${res.wins}/${res.total} won · Staked $${roundStaked.toFixed(2)} · Net ${res.total_profit >= 0 ? "+" : ""}$${res.total_profit.toFixed(2)}`,
+        message: `Matrix Grid (${activeContract.shortLabel}): ${res.wins}/${res.total} won · Staked $${roundStaked.toFixed(2)} · Net ${res.total_profit >= 0 ? "+" : ""}$${res.total_profit.toFixed(2)}${
+          stepCapHitMarkets > 0
+            ? ` · ${stepCapHitMarkets} market(s) hit Max Steps (${parsedMaxSteps}), reset to $${stakeVal.toFixed(2)}`
+            : ""
+        }`,
       });
     } catch (err) {
       setAutoFire(false);
       setErrorMsg(err instanceof Error ? err.message : "Basket execution failed");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }
 
-  fireBasketRef.current = () => handleFireBasket();
+  fireBasketRef.current = () => handleFireBasket(connectModalRef.current ?? undefined);
 
   useEffect(() => {
     if (!autoFire) return;
@@ -421,7 +480,9 @@ export function MatrixGridWorkspace() {
 
   return (
     <WorkspaceShell>
-      {({ openConnectModal }) => (
+      {({ openConnectModal }) => {
+        connectModalRef.current = openConnectModal;
+        return (
         <div className="space-y-5">
           {/* Header + Clean Session KPIs */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -523,11 +584,12 @@ export function MatrixGridWorkspace() {
                     <div className="flex items-center gap-1.5 text-xs">
                       <button
                         type="button"
+                        disabled={autoFire}
                         onClick={() => {
                           resetCycle();
                           setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol));
                         }}
-                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-accent-primary)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -537,11 +599,12 @@ export function MatrixGridWorkspace() {
                       </button>
                       <button
                         type="button"
+                        disabled={autoFire}
                         onClick={() => {
                           setAutoFire(false);
                           setSelectedMarkets([]);
                         }}
-                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-danger)] cursor-pointer"
+                        className="rounded-lg border px-2.5 py-1 font-bold transition hover:border-[var(--ti-danger)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -562,13 +625,15 @@ export function MatrixGridWorkspace() {
                       const lastDir = dirs[dirs.length - 1] ?? "up";
                       const tr = marketTracks[mkt.symbol];
 
-                      const isWonCard = cycleRecovery && Boolean(tr?.wonInCycle);
+                      const isWonCard = armed && cycleRecovery && Boolean(tr?.wonInCycle);
                       const isRecovering =
-                        cycleRecovery && Boolean(tr && !tr.wonInCycle && tr.cumLoss > 0);
+                        armed && cycleRecovery && Boolean(tr && !tr.wonInCycle && tr.cumLoss > 0);
 
                       const cardStake = isRecovering && tr ? tr.nextStake : baseStake;
                       const multRatio =
-                        isRecovering && baseStake > 0 ? Math.round(cardStake / baseStake) : null;
+                        isRecovering && baseStake > 0
+                          ? Math.round((cardStake / baseStake) * 10) / 10
+                          : null;
 
                       const shortName = mkt.label.replace("Volatility ", "Vol ");
 
@@ -576,8 +641,9 @@ export function MatrixGridWorkspace() {
                         <button
                           key={mkt.symbol}
                           type="button"
+                          disabled={autoFire}
                           onClick={() => toggleMarket(mkt.symbol)}
-                          className="flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 cursor-pointer"
+                          className="flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 disabled:cursor-not-allowed cursor-pointer"
                           style={{
                             borderColor: isWonCard
                               ? "var(--ti-profit)"
@@ -879,8 +945,12 @@ export function MatrixGridWorkspace() {
                       >
                         <button
                           type="button"
-                          onClick={() => setTradeFamily("rise_fall")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "rise_fall"
+                          disabled={autoFire}
+                          onClick={() => {
+                            setTradeFamily("rise_fall");
+                            if (cycleBaskets > 0) resetCycle();
+                          }}
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${tradeFamily === "rise_fall"
                             ? "bg-[#FF5416] text-white shadow-sm"
                             : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                             }`}
@@ -890,8 +960,12 @@ export function MatrixGridWorkspace() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setTradeFamily("digits")}
-                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${tradeFamily === "digits"
+                          disabled={autoFire}
+                          onClick={() => {
+                            setTradeFamily("digits");
+                            if (cycleBaskets > 0) resetCycle();
+                          }}
+                          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${tradeFamily === "digits"
                             ? "bg-[#FF5416] text-white shadow-sm"
                             : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                             }`}
@@ -916,8 +990,12 @@ export function MatrixGridWorkspace() {
                         >
                           <button
                             type="button"
-                            onClick={() => setRiseFallDir("CALL")}
-                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "CALL"
+                            disabled={autoFire}
+                            onClick={() => {
+                              setRiseFallDir("CALL");
+                              if (cycleBaskets > 0) resetCycle();
+                            }}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${riseFallDir === "CALL"
                               ? "bg-[#22C55E] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                               }`}
@@ -927,8 +1005,12 @@ export function MatrixGridWorkspace() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setRiseFallDir("PUT")}
-                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${riseFallDir === "PUT"
+                            disabled={autoFire}
+                            onClick={() => {
+                              setRiseFallDir("PUT");
+                              if (cycleBaskets > 0) resetCycle();
+                            }}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${riseFallDir === "PUT"
                               ? "bg-[#EF4444] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                               }`}
@@ -947,8 +1029,12 @@ export function MatrixGridWorkspace() {
                         >
                           <button
                             type="button"
-                            onClick={() => setDigitDir("DIGITOVER")}
-                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITOVER"
+                            disabled={autoFire}
+                            onClick={() => {
+                              setDigitDir("DIGITOVER");
+                              if (cycleBaskets > 0) resetCycle();
+                            }}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${digitDir === "DIGITOVER"
                               ? "bg-[#FF5416] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                               }`}
@@ -958,8 +1044,12 @@ export function MatrixGridWorkspace() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDigitDir("DIGITUNDER")}
-                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition cursor-pointer ${digitDir === "DIGITUNDER"
+                            disabled={autoFire}
+                            onClick={() => {
+                              setDigitDir("DIGITUNDER");
+                              if (cycleBaskets > 0) resetCycle();
+                            }}
+                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer ${digitDir === "DIGITUNDER"
                               ? "bg-[#FF5416] text-white shadow-sm"
                               : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
                               }`}
@@ -988,8 +1078,12 @@ export function MatrixGridWorkspace() {
                             <button
                               key={tier.id}
                               type="button"
-                              onClick={() => setDigitMode(tier.id)}
-                              className="rounded-xl border px-2 py-2 text-center transition cursor-pointer"
+                              disabled={autoFire}
+                              onClick={() => {
+                                setDigitMode(tier.id);
+                                if (cycleBaskets > 0) resetCycle();
+                              }}
+                              className="rounded-xl border px-2 py-2 text-center transition disabled:opacity-50 cursor-pointer"
                               style={{
                                 borderColor: active
                                   ? "var(--ti-accent-primary)"
@@ -1033,8 +1127,9 @@ export function MatrixGridWorkspace() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={autoFire}
                         onClick={() => stepStake(-0.5)}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -1048,9 +1143,13 @@ export function MatrixGridWorkspace() {
                           type="number"
                           min="0.35"
                           step="0.1"
+                          disabled={autoFire}
                           value={stakePerTrade}
-                          onChange={(e) => setStakePerTrade(e.target.value)}
-                          className="font-mono-num h-10 w-full rounded-xl border px-3 pr-11 text-center text-sm font-extrabold outline-none"
+                          onChange={(e) => {
+                            setStakePerTrade(e.target.value);
+                            if (cycleBaskets > 0) resetCycle();
+                          }}
+                          className="font-mono-num h-10 w-full rounded-xl border px-3 pr-11 text-center text-sm font-extrabold outline-none disabled:opacity-50"
                           style={{
                             borderColor: "var(--ti-border-strong)",
                             backgroundColor: "var(--ti-bg-elevated)",
@@ -1063,8 +1162,9 @@ export function MatrixGridWorkspace() {
                       </div>
                       <button
                         type="button"
+                        disabled={autoFire}
                         onClick={() => stepStake(0.5)}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition hover:border-[var(--ti-accent-primary)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -1160,12 +1260,13 @@ export function MatrixGridWorkspace() {
                         type="button"
                         role="switch"
                         aria-checked={cycleRecovery}
+                        disabled={autoFire}
                         onClick={() => {
                           const next = !cycleRecovery;
                           setCycleRecovery(next);
                           if (!next) resetCycle();
                         }}
-                        className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
+                        className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-50 cursor-pointer ${cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
                           }`}
                       >
                         <span
@@ -1177,40 +1278,64 @@ export function MatrixGridWorkspace() {
 
                     {cycleRecovery && (
                       <div
-                        className="flex items-center justify-between border-t pt-2 font-mono-num text-[11px]"
+                        className="space-y-2 border-t pt-2 font-mono-num text-[11px]"
                         style={{ borderColor: "var(--ti-border-subtle)" }}
                       >
-                        <span
-                          className="font-bold"
-                          style={{
-                            color: isCycleDone
-                              ? "var(--ti-profit)"
-                              : cyclePnl < 0
-                                ? "var(--ti-danger)"
-                                : "var(--ti-text-secondary)",
-                          }}
-                        >
-                          {isCycleDone ? (
-                            <>
-                              &#10003; All {selectedMarkets.length} markets won &middot;{" "}
-                              {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
-                            </>
-                          ) : (
-                            <>
-                              {cycleWonCount}/{selectedMarkets.length} markets won this cycle &middot;{" "}
-                              {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
-                            </>
-                          )}
-                        </span>
-                        {cycleBaskets > 0 && !isCycleDone && (
-                          <button
-                            type="button"
-                            onClick={resetCycle}
-                            className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                        <div className="flex items-center justify-between gap-2 font-sans">
+                          <span className="text-[10.5px] font-bold text-[var(--ti-text-secondary)]">
+                            Max Steps / Market{" "}
+                            <span className="font-mono-num text-[10px] text-[var(--ti-text-muted)]">
+                              ($5k max: {stepCapInfo.maxFeasibleSteps})
+                            </span>
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={Math.max(1, stepCapInfo.maxFeasibleSteps)}
+                            disabled={autoFire}
+                            value={maxRecoverySteps}
+                            onChange={(e) => setMaxRecoverySteps(e.target.value)}
+                            className="font-mono-num w-14 rounded-lg border px-2 py-0.5 text-center text-[11px] font-extrabold outline-none disabled:opacity-50"
+                            style={{
+                              borderColor: "var(--ti-border-strong)",
+                              backgroundColor: "var(--ti-bg-surface)",
+                            }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span
+                            className="font-bold"
+                            style={{
+                              color: isCycleDone
+                                ? "var(--ti-profit)"
+                                : cyclePnl < 0
+                                  ? "var(--ti-danger)"
+                                  : "var(--ti-text-secondary)",
+                            }}
                           >
-                            Reset
-                          </button>
-                        )}
+                            {isCycleDone ? (
+                              <>
+                                &#10003; All {selectedMarkets.length} markets won &middot;{" "}
+                                {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
+                              </>
+                            ) : (
+                              <>
+                                {cycleWonCount}/{selectedMarkets.length} markets won this cycle &middot;{" "}
+                                {cyclePnl >= 0 ? "+" : ""}${cyclePnl.toFixed(2)} USD
+                              </>
+                            )}
+                          </span>
+                          {cycleBaskets > 0 && !isCycleDone && !autoFire && (
+                            <button
+                              type="button"
+                              onClick={resetCycle}
+                              className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1243,7 +1368,20 @@ export function MatrixGridWorkspace() {
                         type="button"
                         role="switch"
                         aria-checked={autoFire}
-                        onClick={() => setAutoFire((v) => !v)}
+                        onClick={() => {
+                          if (autoFire) {
+                            setAutoFire(false);
+                            return;
+                          }
+                          if (!user) {
+                            openConnectModal();
+                            return;
+                          }
+                          const freshNeeded = isCycleDone;
+                          if (freshNeeded) resetCycle();
+                          setAutoFire(true);
+                          void handleFireBasket(openConnectModal, { forceFreshCycle: freshNeeded });
+                        }}
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${autoFire ? "bg-[#FF5416]" : "bg-black/30"
                           }`}
                       >
@@ -1417,7 +1555,8 @@ export function MatrixGridWorkspace() {
 
             <TradeJournalPanel botSlug="matrix-grid" botTitle="Matrix Grid" />
           </div>
-      )}
-        </WorkspaceShell>
-      );
+        );
+      }}
+    </WorkspaceShell>
+  );
 }
