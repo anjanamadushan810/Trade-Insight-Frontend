@@ -162,6 +162,13 @@ interface SettledOrderRow {
   won: boolean;
 }
 
+function clampDurationForUnit(duration: number, unit: DurationUnit, isDigit: boolean): number {
+  const safe = Math.round(Number(duration) || 1);
+  if (isDigit || unit === "t") return Math.max(1, Math.min(10, safe));
+  if (unit === "s") return Math.max(15, Math.min(300, safe));
+  return Math.max(1, Math.min(60, safe));
+}
+
 function formatDurationClock(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -249,7 +256,9 @@ export function PrecisionStrikeWorkspace() {
   const openModalRef = useRef<(() => void) | null>(null);
   const inFlightRef = useRef<boolean>(false);
   const nextAllowedAtRef = useRef<number>(0);
-  const startedAtRef = useRef<number>(0);
+  const elapsedSecRef = useRef<number>(0);
+  const wasRunningRef = useRef<boolean>(false);
+  const logSeqRef = useRef<number>(1);
   const stateRef = useRef({
     stageIdx: 0,
     sessionPnl: 0,
@@ -272,10 +281,20 @@ export function PrecisionStrikeWorkspace() {
   const baseStake = Math.max(0.35, Math.round((Number(stakeInput) || 1) * 100) / 100);
   const targetProfit = Math.max(0.5, Number(tpInput) || 10);
   const stopLoss = Math.max(0.5, Number(slInput) || 15);
-  const profitFactor = getContractProfitFactor(
-    activeStrategy.baseContract,
-    activeStrategy.baseContract === "DIGITOVER" ? stages[0].barrier : undefined
-  );
+  const isDigitStrategy = activeStrategy.family === "DIGITS";
+  const previewContractForCalc: ContractKind = (() => {
+    if (strategyId === "ou_rotation") {
+      return stages[0].side === "SECONDARY" ? "DIGITUNDER" : "DIGITOVER";
+    }
+    return activeStrategy.baseContract;
+  })();
+  const previewBarrierForCalc: number | undefined =
+    strategyId === "ou_rotation"
+      ? stages[0].barrier
+      : strategyId === "ou_zigzag"
+        ? 3
+        : undefined;
+  const profitFactor = getContractProfitFactor(previewContractForCalc, previewBarrierForCalc);
   const suggestedMult = getSuggestedMultiplier(profitFactor);
   const activeCustomMult = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
   const useExactRecovery =
@@ -303,448 +322,531 @@ export function PrecisionStrikeWorkspace() {
   }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
+    if (wasRunningRef.current && !running) {
+      setTpInput("10");
+      setSlInput("15");
+    }
+    wasRunningRef.current = running;
+  }, [running]);
+
+  // Enforce Ticks-only duration whenever switching to a DIGITS strategy
+  useEffect(() => {
+    if (!isDigitStrategy) return;
+    setZigzagUnit("t");
+    setZigzagDuration((d) => clampDurationForUnit(d, "t", true));
+    setStages((prev) =>
+      prev.map((st) => ({
+        ...st,
+        unit: "t",
+        duration: clampDurationForUnit(st.duration, "t", true),
+        barrier:
+          strategyId === "ou_rotation" && st.side === "PRIMARY" && st.barrier >= 9
+            ? 8
+            : strategyId === "ou_rotation" && st.side === "SECONDARY" && st.barrier <= 0
+              ? 1
+              : strategyId === "ou_rotation" && st.side === "RANDOM" && (st.barrier <= 0 || st.barrier >= 9)
+                ? Math.max(1, Math.min(8, st.barrier))
+                : st.barrier,
+      })) as [SequenceStage, SequenceStage, SequenceStage]
+    );
+  }, [isDigitStrategy, strategyId]);
+
+  useEffect(() => {
     if (stateRef.current.step === 0) {
       stateRef.current.currentStake = baseStake;
       setCurrentStake(baseStake);
     }
   }, [baseStake]);
 
+  const stageZeroMarket = stages[0]?.market;
   useEffect(() => {
     const targetSym =
       activeStrategy.engine === "zigzag"
         ? zigzagMarket
-        : stages[0]?.market !== "RANDOM"
-          ? stages[0]?.market
-          : "1HZ100V";
+          : stageZeroMarket && stageZeroMarket !== "RANDOM"
+            ? stageZeroMarket
+            : "1HZ100V";
     if (targetSym && useTickStore.getState().symbol !== targetSym) {
       publicMarketSocket.changeSymbol(targetSym);
     }
-  }, [activeStrategy.engine, zigzagMarket]);
+}, [activeStrategy.engine, zigzagMarket, stageZeroMarket]);
 
-  const handleMultiplierChange = useCallback((val: string, isAuto: boolean) => {
-    setAutoMatchMult(isAuto);
-    setMultInput(val);
-  }, []);
+const handleMultiplierChange = useCallback((val: string, isAuto: boolean) => {
+  setAutoMatchMult(isAuto);
+  setMultInput(val);
+}, []);
 
-  const pushLog = useCallback((text: string, tone: PrecisionLogRow["tone"] = "info") => {
-    setLogs((prev) => [
-      {
-        id: Date.now() + Math.floor(Math.random() * 1000),
-        time: new Date().toLocaleTimeString([], { hour12: false }),
-        text,
-        tone,
-      },
-      ...prev.slice(0, 79),
-    ]);
-  }, []);
+const pushLog = useCallback((text: string, tone: PrecisionLogRow["tone"] = "info") => {
+  logSeqRef.current += 1;
+  const nextId = logSeqRef.current;
+  setLogs((prev) => [
+    {
+      id: nextId,
+      time: new Date().toLocaleTimeString([], { hour12: false }),
+      text,
+      tone,
+    },
+    ...prev.slice(0, 79),
+  ]);
+}, []);
 
-  // Compute live 7-tick Zigzag pattern preview
-  const zigzagScan = useMemo(() => {
-    const recentQuotes = ticksHistory.slice(-8);
-    const recentDigits = digitsHistory.slice(-7);
-    if (recentQuotes.length < 7) {
-      return { ready: false, tape: [] as string[], biasLabel: "Syncing 7 ticks..." };
+// Compute live 7-tick Zigzag pattern preview
+const zigzagScan = useMemo(() => {
+  const recentQuotes = ticksHistory.slice(-8);
+  const recentDigits = digitsHistory.slice(-7);
+  if (recentQuotes.length < 7) {
+    return { ready: false, tape: [] as string[], biasLabel: "Syncing 7 ticks..." };
+  }
+
+  if (strategyId === "rf_zigzag") {
+    const dirs: string[] = [];
+    for (let i = 1; i < recentQuotes.length; i++) {
+      dirs.push(recentQuotes[i].quote >= recentQuotes[i - 1].quote ? "U" : "D");
     }
-
-    if (strategyId === "rf_zigzag") {
-      const dirs: string[] = [];
-      for (let i = 1; i < recentQuotes.length; i++) {
-        dirs.push(recentQuotes[i].quote >= recentQuotes[i - 1].quote ? "U" : "D");
-      }
-      const last = dirs[dirs.length - 1];
-      return {
-        ready: true,
-        tape: dirs.slice(-7),
-        biasLabel: last === "U" ? "Counter -> FALL (PUT)" : "Counter -> RISE (CALL)",
-      };
-    }
-
-    if (strategyId === "eo_zigzag") {
-      const parities = recentDigits.map((d) => (d % 2 === 0 ? "E" : "O"));
-      const evenCount = parities.filter((p) => p === "E").length;
-      return {
-        ready: true,
-        tape: parities,
-        biasLabel: evenCount >= 4 ? "Bias -> ODD" : "Bias -> EVEN",
-      };
-    }
-
-    const hl = recentDigits.map((d) => (d >= 5 ? "H" : "L"));
-    const highCount = hl.filter((x) => x === "H").length;
+    const last = dirs[dirs.length - 1];
     return {
       ready: true,
-      tape: hl,
-      biasLabel: highCount >= 4 ? "Trigger -> UNDER 6" : "Trigger -> OVER 3",
+      tape: dirs.slice(-7),
+      biasLabel: last === "U" ? "Counter -> FALL (PUT)" : "Counter -> RISE (CALL)",
     };
-  }, [ticksHistory, digitsHistory, strategyId]);
+  }
 
-  const sideLabels = useMemo(() => {
-    if (strategyId === "ou_rotation") {
-      return { primary: "Over", secondary: "Under" };
-    }
-    if (strategyId === "eo_rotation") {
-      return { primary: "Even", secondary: "Odd" };
-    }
-    if (strategyId === "diff_rotation") {
-      return { primary: "Differs", secondary: "Differs" };
-    }
-    return { primary: "Rise (CALL)", secondary: "Fall (PUT)" };
-  }, [strategyId]);
+  if (strategyId === "eo_zigzag") {
+    const parities = recentDigits.map((d) => (d % 2 === 0 ? "E" : "O"));
+    const evenCount = parities.filter((p) => p === "E").length;
+    return {
+      ready: true,
+      tape: parities,
+      biasLabel: evenCount >= 4 ? "Bias -> ODD" : "Bias -> EVEN",
+    };
+  }
 
-  const resolveOrderSpec = useCallback((): {
-    marketSymbol: string;
-    contractType: ContractKind;
-    duration: number;
-    unit: DurationUnit;
-    barrier?: string;
-    stageTag: string;
-  } => {
-    if (activeStrategy.engine === "zigzag") {
-      const quotes = useTickStore.getState().ticksHistory.slice(-8);
-      const digits = useTickStore.getState().digitsHistory.slice(-7);
-      let contractType: ContractKind = activeStrategy.baseContract;
-      let barrier: string | undefined;
+  const hl = recentDigits.map((d) => (d >= 5 ? "H" : "L"));
+  const highCount = hl.filter((x) => x === "H").length;
+  return {
+    ready: true,
+    tape: hl,
+    biasLabel: highCount >= 4 ? "Trigger -> UNDER 6" : "Trigger -> OVER 3",
+  };
+}, [ticksHistory, digitsHistory, strategyId]);
 
-      if (strategyId === "rf_zigzag") {
-        const len = quotes.length;
-        const lastUp = len >= 2 && quotes[len - 1].quote >= quotes[len - 2].quote;
-        contractType = lastUp ? "PUT" : "CALL";
-      } else if (strategyId === "eo_zigzag") {
-        const evens = digits.filter((d) => d % 2 === 0).length;
-        contractType = evens >= 4 ? "DIGITODD" : "DIGITEVEN";
-      } else {
-        const highs = digits.filter((d) => d >= 5).length;
-        contractType = highs >= 4 ? "DIGITUNDER" : "DIGITOVER";
-        barrier = highs >= 4 ? "6" : "3";
-      }
-      return {
-        marketSymbol: zigzagMarket,
-        contractType,
-        duration: Math.max(1, zigzagDuration),
-        unit: zigzagUnit,
-        barrier,
-        stageTag: "Zigzag 7T",
-      };
-    }
+const sideLabels = useMemo(() => {
+  if (strategyId === "ou_rotation") {
+    return { primary: "Over", secondary: "Under" };
+  }
+  if (strategyId === "eo_rotation") {
+    return { primary: "Even", secondary: "Odd" };
+  }
+  if (strategyId === "diff_rotation") {
+    return { primary: "Differs", secondary: "Differs" };
+  }
+  return { primary: "Rise (CALL)", secondary: "Fall (PUT)" };
+}, [strategyId]);
 
-    const idx = stateRef.current.stageIdx % 3;
-    const st = stages[idx];
-    const resolvedMarket =
-      st.market === "RANDOM"
-        ? REAL_POOL_MARKETS[Math.floor(Math.random() * REAL_POOL_MARKETS.length)].symbol
-        : st.market;
-
+const resolveOrderSpec = useCallback((): {
+  marketSymbol: string;
+  contractType: ContractKind;
+  duration: number;
+  unit: DurationUnit;
+  barrier?: string;
+  stageTag: string;
+} => {
+  if (activeStrategy.engine === "zigzag") {
+    const quotes = useTickStore.getState().ticksHistory.slice(-8);
+    const digits = useTickStore.getState().digitsHistory.slice(-7);
     let contractType: ContractKind = activeStrategy.baseContract;
     let barrier: string | undefined;
-    const pickRandom = st.side === "RANDOM" ? Math.random() < 0.5 : st.side === "PRIMARY";
 
-    if (strategyId === "rf_rotation") {
-      contractType = pickRandom ? "CALL" : "PUT";
-    } else if (strategyId === "eo_rotation") {
-      contractType = pickRandom ? "DIGITEVEN" : "DIGITODD";
-    } else if (strategyId === "ou_rotation") {
-      contractType = pickRandom ? "DIGITOVER" : "DIGITUNDER";
-      barrier = String(st.barrier);
+    if (strategyId === "rf_zigzag") {
+      const len = quotes.length;
+      const lastUp = len >= 2 && quotes[len - 1].quote >= quotes[len - 2].quote;
+      contractType = lastUp ? "PUT" : "CALL";
+    } else if (strategyId === "eo_zigzag") {
+      const evens = digits.filter((d) => d % 2 === 0).length;
+      contractType = evens >= 4 ? "DIGITODD" : "DIGITEVEN";
     } else {
-      contractType = "DIGITDIFF";
-      barrier = String(st.barrier);
+      const highs = digits.filter((d) => d >= 5).length;
+      contractType = highs >= 4 ? "DIGITUNDER" : "DIGITOVER";
+      barrier = highs >= 4 ? "6" : "3";
     }
-
     return {
-      marketSymbol: resolvedMarket,
+      marketSymbol: zigzagMarket,
       contractType,
-      duration: Math.max(1, st.duration),
-      unit: st.unit,
+      duration: Math.max(1, zigzagDuration),
+      unit: zigzagUnit,
       barrier,
-      stageTag: `Stage #${idx + 1}`,
+      stageTag: "Zigzag 7T",
     };
-  }, [activeStrategy, strategyId, zigzagMarket, zigzagDuration, zigzagUnit, stages]);
+  }
 
-  const runSingleCycle = useCallback(async () => {
-    if (inFlightRef.current || !running || haltReason) return;
-    if (Date.now() < nextAllowedAtRef.current) return;
+  const idx = stateRef.current.stageIdx % 3;
+  const st = stages[idx];
+  const resolvedMarket =
+    st.market === "RANDOM"
+      ? REAL_POOL_MARKETS[Math.floor(Math.random() * REAL_POOL_MARKETS.length)].symbol
+      : st.market;
 
-    const maxMin = Number(maxRuntimeMin) || 0;
-    if (maxMin > 0 && startedAtRef.current > 0) {
-      const mins = (Date.now() - startedAtRef.current) / 60000;
-      if (mins >= maxMin) {
+  let contractType: ContractKind = activeStrategy.baseContract;
+  let barrier: string | undefined;
+  const pickRandom = st.side === "RANDOM" ? Math.random() < 0.5 : st.side === "PRIMARY";
+
+  if (strategyId === "rf_rotation") {
+    contractType = pickRandom ? "CALL" : "PUT";
+  } else if (strategyId === "eo_rotation") {
+    contractType = pickRandom ? "DIGITEVEN" : "DIGITODD";
+  } else if (strategyId === "ou_rotation") {
+    contractType = pickRandom ? "DIGITOVER" : "DIGITUNDER";
+    const safeBar =
+      contractType === "DIGITOVER"
+        ? Math.min(8, Math.max(0, st.barrier))
+        : Math.min(9, Math.max(1, st.barrier));
+    barrier = String(safeBar);
+  } else {
+    contractType = "DIGITDIFF";
+    barrier = String(st.barrier);
+  }
+
+  const safeUnit: DurationUnit = isDigitStrategy ? "t" : st.unit;
+  return {
+    marketSymbol: resolvedMarket,
+    contractType,
+    duration: clampDurationForUnit(st.duration, safeUnit, isDigitStrategy),
+    unit: safeUnit,
+    barrier,
+    stageTag: `Stage #${idx + 1}`,
+  };
+  }, [activeStrategy, strategyId, isDigitStrategy, zigzagMarket, zigzagDuration, zigzagUnit, stages]);
+
+const runSingleCycle = useCallback(async () => {
+  if (inFlightRef.current || !running || haltReason) return;
+  if (Date.now() < nextAllowedAtRef.current) return;
+
+  const maxMin = Number(maxRuntimeMin) || 0;
+      if (maxMin > 0 && elapsedSecRef.current >= maxMin * 60) {
         setRunning(false);
         setHaltReason(`Max Runtime (${maxMin} min) reached`);
         pushLog(`Engine stopped cleanly after ${maxMin} minute runtime limit.`, "warn");
         return;
       }
-    }
 
-    const spec = resolveOrderSpec();
+      if (activeStrategy.engine === "zigzag") {
+        const storeState = useTickStore.getState();
+        if (storeState.ticksHistory.length < 7 || storeState.digitsHistory.length < 7) {
+          return;
+        }
+      }
 
-    // Virtual Hook Gate: Wait for N simulated losses before arming Real/Cash Execution
-    if (virtualHookEnabled && !stateRef.current.realArmed) {
+      const spec = resolveOrderSpec();
+
+      // Virtual Hook Gate: Wait for N simulated losses before arming Real/Cash Execution
+      if (virtualHookEnabled && !stateRef.current.realArmed) {
+        inFlightRef.current = true;
+        try {
+          const barNum = spec.barrier !== undefined ? Number(spec.barrier) : 4;
+          const simWinProb =
+          spec.contractType === "DIGITDIFF"
+            ? 0.9
+            : spec.contractType === "DIGITMATCH"
+              ? 0.1
+              : spec.contractType === "DIGITOVER"
+                ? Math.max(0.1, (9 - barNum) / 10)
+                : spec.contractType === "DIGITUNDER"
+                  ? Math.max(0.1, barNum / 10)
+                  : spec.contractType === "DIGITEVEN" || spec.contractType === "DIGITODD"
+                    ? 0.5
+                    : 0.51;
+          const simWon = Math.random() < simWinProb;
+          if (simWon) {
+            stateRef.current.virtualLosses = 0;
+            setVirtualLossStreak(0);
+            pushLog(
+              `[VIRTUAL HOOK] ${spec.stageTag} · ${spec.marketSymbol} ${spec.contractType} -> Sim WIN (Streak reset 0/${virtualTriggerCount})`,
+              "virtual"
+            );
+          } else {
+            const nextVL = stateRef.current.virtualLosses + 1;
+            stateRef.current.virtualLosses = nextVL;
+            setVirtualLossStreak(nextVL);
+            pushLog(
+              `[VIRTUAL HOOK] ${spec.stageTag} · ${spec.marketSymbol} ${spec.contractType} -> Sim LOSS (${nextVL}/${virtualTriggerCount})`,
+              "virtual"
+            );
+            if (nextVL >= virtualTriggerCount) {
+              stateRef.current.realArmed = true;
+              setRealArmedByHook(true);
+              pushLog(
+                `[VIRTUAL HOOK TRIGGERED] ${virtualTriggerCount} virtual loss(es) matched -> Next trade fires REAL!`,
+                "warn"
+              );
+            }
+          }
+          nextAllowedAtRef.current = Date.now() + 1800;
+        } finally {
+          inFlightRef.current = false;
+        }
+        return;
+      }
+
+    const contractFactor = getContractProfitFactor(spec.contractType, spec.barrier);
+      let stakeToUse = stateRef.current.currentStake;
+      if (
+        recoveryStrategy === "martingale" &&
+        useExactRecovery &&
+        stateRef.current.cumLoss > 0
+      ) {
+        stakeToUse = computeNextCumulativeRecoveryStake(
+          baseStake,
+          stateRef.current.cumLoss,
+          contractFactor,
+          MAX_DERIV_STAKE
+        );
+      }
+      stakeToUse = Math.min(
+        MAX_DERIV_STAKE,
+      Math.max(0.35, Math.round(stakeToUse * 100) / 100)
+      );
+
       inFlightRef.current = true;
       try {
-        const simWinProb =
-          spec.contractType === "DIGITDIFF" ? 0.89 : spec.contractType === "DIGITOVER" || spec.contractType === "DIGITUNDER" ? 0.55 : 0.51;
-        const simWon = Math.random() < simWinProb;
-        if (simWon) {
-          stateRef.current.virtualLosses = 0;
-          setVirtualLossStreak(0);
-          pushLog(
-            `[VIRTUAL HOOK] ${spec.stageTag} · ${spec.marketSymbol} ${spec.contractType} -> Sim WIN (Streak reset 0/${virtualTriggerCount})`,
-            "virtual"
-          );
+        const trade = await executeInstantTrade({
+          market: spec.marketSymbol,
+          contract_type: spec.contractType,
+          stake: stakeToUse,
+          duration: spec.duration,
+          duration_unit: spec.unit,
+          barrier: spec.barrier,
+          sim_payout_factor: contractFactor,
+          confirm_real: isReal ? confirmReal : false,
+          bot_slug: "precision-strike",
+        });
+
+        const won = trade.status === "won";
+        const nextPnl = Math.round((stateRef.current.sessionPnl + trade.profit) * 100) / 100;
+        const nextPeak = Math.max(stateRef.current.peakPnl, nextPnl);
+        const nextDrawdown = Math.max(
+          stateRef.current.maxDrawdown,
+          Math.round((nextPeak - nextPnl) * 100) / 100
+        );
+        const nextWins = stateRef.current.wins + (won ? 1 : 0);
+        const nextLosses = stateRef.current.losses + (won ? 0 : 1);
+        const nextCumLoss = won ? 0 : Math.round((stateRef.current.cumLoss + stakeToUse) * 100) / 100;
+
+        // Update Streak Label
+        const kind = won ? "W" : "L";
+        if (stateRef.current.streakType === kind) {
+          stateRef.current.streakCount += 1;
         } else {
-          const nextVL = stateRef.current.virtualLosses + 1;
-          stateRef.current.virtualLosses = nextVL;
-          setVirtualLossStreak(nextVL);
-          pushLog(
-            `[VIRTUAL HOOK] ${spec.stageTag} · ${spec.marketSymbol} ${spec.contractType} -> Sim LOSS (${nextVL}/${virtualTriggerCount})`,
-            "virtual"
-          );
-          if (nextVL >= virtualTriggerCount) {
-            stateRef.current.realArmed = true;
-            setRealArmedByHook(true);
-            pushLog(
-              `[VIRTUAL HOOK TRIGGERED] ${virtualTriggerCount} virtual loss(es) matched -> Next trade fires REAL!`,
-              "warn"
+          stateRef.current.streakType = kind;
+          stateRef.current.streakCount = 1;
+        }
+        setCurrentStreak(`${stateRef.current.streakCount}${kind}`);
+
+        // Stage Rotation
+        if (activeStrategy.engine === "rotation") {
+          const shouldRotate =
+            rotateRule === "always" ||
+            (rotateRule === "if_win" && won) ||
+            (rotateRule === "if_loss" && !won);
+          if (shouldRotate) {
+            stateRef.current.stageIdx = (stateRef.current.stageIdx + 1) % 3;
+            setActiveStageIdx(stateRef.current.stageIdx);
+          }
+        }
+
+        // Virtual Hook Reset on Real Win
+        if (virtualHookEnabled && won && backToVirtualOnWin) {
+          stateRef.current.realArmed = false;
+          stateRef.current.virtualLosses = 0;
+          setRealArmedByHook(false);
+          setVirtualLossStreak(0);
+        }
+
+        // Recovery Step & Max Level Action
+        let nextStep = stateRef.current.step;
+        let hitMaxLevelStop = false;
+        if (recoveryStrategy === "fixed") {
+          nextStep = 0;
+        } else if (recoveryStrategy === "martingale") {
+          if (won) {
+            nextStep = 0;
+          } else {
+            if (stateRef.current.step >= effectiveMaxSteps) {
+              if (onMaxLevel === "stop") {
+                hitMaxLevelStop = true;
+              } else {
+                nextStep = 0;
+              }
+            } else {
+              nextStep = stateRef.current.step + 1;
+            }
+          }
+        } else {
+          nextStep = won ? Math.min(stateRef.current.step + 1, effectiveMaxSteps) : 0;
+        }
+
+        let nextStake = baseStake;
+        if (nextStep > 0 && !hitMaxLevelStop) {
+          if (recoveryStrategy === "martingale" && useExactRecovery) {
+            nextStake = computeNextCumulativeRecoveryStake(
+              baseStake,
+              nextCumLoss,
+              contractFactor,
+              MAX_DERIV_STAKE
+            );
+          } else {
+            nextStake = Math.min(
+              MAX_DERIV_STAKE,
+              Math.round(stakeToUse * activeCustomMult * 100) / 100
             );
           }
         }
-        nextAllowedAtRef.current = Date.now() + 1800;
+
+        const finalStep = hitMaxLevelStop ? 0 : nextStep;
+        stateRef.current = {
+          ...stateRef.current,
+          sessionPnl: nextPnl,
+          peakPnl: nextPeak,
+          maxDrawdown: nextDrawdown,
+          wins: nextWins,
+          losses: nextLosses,
+          cumLoss: hitMaxLevelStop || finalStep === 0 ? 0 : nextCumLoss,
+          step: finalStep,
+          currentStake: nextStake,
+        };
+
+        setSessionPnl(nextPnl);
+        setPeakPnl(nextPeak);
+        setMaxDrawdown(nextDrawdown);
+        setWinsCount(nextWins);
+        setLossesCount(nextLosses);
+        setRecoveryStep(finalStep);
+        setCurrentStake(nextStake);
+
+        setOrders((prev) => [
+          {
+            id: trade.id,
+            time: new Date().toLocaleTimeString([], { hour12: false }),
+            stageLabel: spec.stageTag,
+            market: spec.marketSymbol,
+            contract: `${spec.contractType}${spec.barrier ? ` ${spec.barrier}` : ""}`,
+            stake: stakeToUse,
+            profit: trade.profit,
+            won,
+          },
+          ...prev.slice(0, 59),
+        ]);
+
+        pushLog(
+          `[${spec.stageTag}] ${spec.marketSymbol} · ${spec.contractType} (${spec.duration}${spec.unit}) · $${stakeToUse.toFixed(
+            2
+          )} -> ${won ? "WIN" : "LOSS"} (${trade.profit >= 0 ? "+" : "-"}$${Math.abs(
+            trade.profit
+          ).toFixed(2)}) | Net ${nextPnl >= 0 ? "+" : ""}$${nextPnl.toFixed(2)}`,
+          won ? "win" : "loss"
+        );
+
+        addConsoleEntry({
+          level: won ? "success" : "warn",
+          category: "trades",
+          message: `[Precision Strike · ${spec.stageTag}] ${spec.marketSymbol} ${spec.contractType} -> ${won ? "WON" : "LOST"
+            } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
+        });
+
+        if (hitMaxLevelStop) {
+          setRunning(false);
+          setHaltReason(`Max Recovery Level (${effectiveMaxSteps}) reached`);
+          pushLog(`Max Recovery Level (${effectiveMaxSteps}) reached — Engine stopped safely.`, "warn");
+        } else if (nextPnl >= targetProfit) {
+          setRunning(false);
+          setHaltReason(`Target Profit (+$${targetProfit.toFixed(2)}) reached`);
+          pushLog(`Target Profit (+$${targetProfit.toFixed(2)}) achieved!`, "win");
+        } else if (nextPnl <= -Math.abs(stopLoss)) {
+          setRunning(false);
+          setHaltReason(`Stop Loss (-$${stopLoss.toFixed(2)}) triggered`);
+          pushLog(`Stop Loss (-$${stopLoss.toFixed(2)}) reached. Engine stopped.`, "warn");
+        } else {
+          const extraDelayMs = Math.max(
+            0,
+            (won ? Number(delayWinSec) || 0 : Number(delayLossSec) || 0) * 1000
+          );
+          nextAllowedAtRef.current = Date.now() + 2200 + extraDelayMs;
+        }
+      } catch (err) {
+        setRunning(false);
+        pushLog(err instanceof Error ? err.message : "Precision Strike execution error", "warn");
       } finally {
         inFlightRef.current = false;
       }
-      return;
-    }
+    }, [
+      running,
+      haltReason,
+      maxRuntimeMin,
+      resolveOrderSpec,
+      virtualHookEnabled,
+      virtualTriggerCount,
+      isReal,
+      confirmReal,
+      activeStrategy.engine,
+      rotateRule,
+      backToVirtualOnWin,
+      recoveryStrategy,
+      effectiveMaxSteps,
+      onMaxLevel,
+      baseStake,
+      useExactRecovery,
+      activeCustomMult,
+      targetProfit,
+      stopLoss,
+      delayWinSec,
+      delayLossSec,
+      pushLog,
+      addConsoleEntry,
+    ]);
 
-    const stakeToUse = Math.min(
-      MAX_DERIV_STAKE,
-      Math.max(0.35, Math.round(stateRef.current.currentStake * 100) / 100)
-    );
-    const contractFactor = getContractProfitFactor(spec.contractType, spec.barrier);
+const cycleRef = useRef<(() => void) | null>(null);
+cycleRef.current = () => {
+  void runSingleCycle();
+};
 
-    inFlightRef.current = true;
-    try {
-      const trade = await executeInstantTrade({
-        market: spec.marketSymbol,
-        contract_type: spec.contractType,
-        stake: stakeToUse,
-        duration: spec.duration,
-        duration_unit: spec.unit,
-        barrier: spec.barrier,
-        sim_payout_factor: contractFactor,
-        confirm_real: isReal ? confirmReal : false,
-        bot_slug: "precision-strike",
-      });
-
-      const won = trade.status === "won";
-      const nextPnl = Math.round((stateRef.current.sessionPnl + trade.profit) * 100) / 100;
-      const nextPeak = Math.max(stateRef.current.peakPnl, nextPnl);
-      const nextDrawdown = Math.max(
-        stateRef.current.maxDrawdown,
-        Math.round((nextPeak - nextPnl) * 100) / 100
-      );
-      const nextWins = stateRef.current.wins + (won ? 1 : 0);
-      const nextLosses = stateRef.current.losses + (won ? 0 : 1);
-      const nextCumLoss = won ? 0 : Math.round((stateRef.current.cumLoss + stakeToUse) * 100) / 100;
-
-      // Update Streak Label
-      const kind = won ? "W" : "L";
-      if (stateRef.current.streakType === kind) {
-        stateRef.current.streakCount += 1;
-      } else {
-        stateRef.current.streakType = kind;
-        stateRef.current.streakCount = 1;
-      }
-      setCurrentStreak(`${stateRef.current.streakCount}${kind}`);
-
-      // Stage Rotation
-      if (activeStrategy.engine === "rotation") {
-        const shouldRotate =
-          rotateRule === "always" ||
-          (rotateRule === "if_win" && won) ||
-          (rotateRule === "if_loss" && !won);
-        if (shouldRotate) {
-          stateRef.current.stageIdx = (stateRef.current.stageIdx + 1) % 3;
-          setActiveStageIdx(stateRef.current.stageIdx);
-        }
-      }
-
-      // Virtual Hook Reset on Real Win
-      if (virtualHookEnabled && won && backToVirtualOnWin) {
-        stateRef.current.realArmed = false;
-        stateRef.current.virtualLosses = 0;
-        setRealArmedByHook(false);
-        setVirtualLossStreak(0);
-      }
-
-      // Recovery Step & Max Level Action
-      let nextStep = stateRef.current.step;
-      let hitMaxLevelStop = false;
-      if (recoveryStrategy === "fixed") {
-        nextStep = 0;
-      } else if (recoveryStrategy === "martingale") {
-        if (won) {
-          nextStep = 0;
-        } else {
-          if (stateRef.current.step >= effectiveMaxSteps) {
-            if (onMaxLevel === "stop") {
-              hitMaxLevelStop = true;
-            } else {
-              nextStep = 0;
-            }
-          } else {
-            nextStep = stateRef.current.step + 1;
-          }
-        }
-      } else {
-        nextStep = won ? Math.min(stateRef.current.step + 1, effectiveMaxSteps) : 0;
-      }
-
-      let nextStake = baseStake;
-      if (nextStep > 0 && !hitMaxLevelStop) {
-        if (recoveryStrategy === "martingale" && useExactRecovery) {
-          nextStake = computeNextCumulativeRecoveryStake(
-            baseStake,
-            nextCumLoss,
-            contractFactor,
-            MAX_DERIV_STAKE
-          );
-        } else {
-          nextStake = Math.min(
-            MAX_DERIV_STAKE,
-            Math.round(stakeToUse * activeCustomMult * 100) / 100
-          );
-        }
-      }
-
-      stateRef.current = {
-        ...stateRef.current,
-        sessionPnl: nextPnl,
-        peakPnl: nextPeak,
-        maxDrawdown: nextDrawdown,
-        wins: nextWins,
-        losses: nextLosses,
-        cumLoss: hitMaxLevelStop || nextStep === 0 ? 0 : nextCumLoss,
-        step: nextStep,
-        currentStake: nextStake,
-      };
-
-      setSessionPnl(nextPnl);
-      setPeakPnl(nextPeak);
-      setMaxDrawdown(nextDrawdown);
-      setWinsCount(nextWins);
-      setLossesCount(nextLosses);
-      setRecoveryStep(nextStep);
-      setCurrentStake(nextStake);
-
-      setOrders((prev) => [
-        {
-          id: trade.id,
-          time: new Date().toLocaleTimeString([], { hour12: false }),
-          stageLabel: spec.stageTag,
-          market: spec.marketSymbol,
-          contract: `${spec.contractType}${spec.barrier ? ` ${spec.barrier}` : ""}`,
-          stake: stakeToUse,
-          profit: trade.profit,
-          won,
-        },
-        ...prev.slice(0, 59),
-      ]);
-
-      pushLog(
-        `[${spec.stageTag}] ${spec.marketSymbol} · ${spec.contractType} (${spec.duration}${spec.unit}) · $${stakeToUse.toFixed(
-          2
-        )} -> ${won ? "WIN" : "LOSS"} (${trade.profit >= 0 ? "+" : "-"}$${Math.abs(
-          trade.profit
-        ).toFixed(2)}) | Net ${nextPnl >= 0 ? "+" : ""}$${nextPnl.toFixed(2)}`,
-        won ? "win" : "loss"
-      );
-
-      addConsoleEntry({
-        level: won ? "success" : "warn",
-        category: "trades",
-        message: `[Precision Strike · ${spec.stageTag}] ${spec.marketSymbol} ${spec.contractType} -> ${won ? "WON" : "LOST"
-          } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
-      });
-
-      if (hitMaxLevelStop) {
-        setRunning(false);
-        setHaltReason(`Max Recovery Level (${effectiveMaxSteps}) reached`);
-        pushLog(`Max Recovery Level (${effectiveMaxSteps}) reached — Engine stopped safely.`, "warn");
-      } else if (nextPnl >= targetProfit) {
-        setRunning(false);
-        setHaltReason(`Target Profit (+$${targetProfit.toFixed(2)}) reached`);
-        pushLog(`Target Profit (+$${targetProfit.toFixed(2)}) achieved!`, "win");
-      } else if (nextPnl <= -Math.abs(stopLoss)) {
-        setRunning(false);
-        setHaltReason(`Stop Loss (-$${stopLoss.toFixed(2)}) triggered`);
-        pushLog(`Stop Loss (-$${stopLoss.toFixed(2)}) reached. Engine stopped.`, "warn");
-      } else {
-        const extraDelayMs = Math.max(
-          0,
-          (won ? Number(delayWinSec) || 0 : Number(delayLossSec) || 0) * 1000
-        );
-        nextAllowedAtRef.current = Date.now() + 2200 + extraDelayMs;
-      }
-    } catch (err) {
-      setRunning(false);
-      pushLog(err instanceof Error ? err.message : "Precision Strike execution error", "warn");
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, [
-    running,
-    haltReason,
-    maxRuntimeMin,
-    resolveOrderSpec,
-    virtualHookEnabled,
-    virtualTriggerCount,
-    isReal,
-    confirmReal,
-    activeStrategy.engine,
-    rotateRule,
-    backToVirtualOnWin,
-    recoveryStrategy,
-    effectiveMaxSteps,
-    onMaxLevel,
-    baseStake,
-    useExactRecovery,
-    activeCustomMult,
-    targetProfit,
-    stopLoss,
-    delayWinSec,
-    delayLossSec,
-    pushLog,
-    addConsoleEntry,
-  ]);
-
-  const cycleRef = useRef<(() => void) | null>(null);
-  cycleRef.current = () => {
-    void runSingleCycle();
-  };
-
-  useEffect(() => {
-    if (!running) return;
-    const heartbeat = setInterval(() => {
-      if (startedAtRef.current > 0) {
-        setElapsedSec(Math.floor((Date.now() - startedAtRef.current) / 1000));
+useEffect(() => {
+  if (!running) return;
+  let lastClockTick = Date.now();
+  const heartbeat = setInterval(() => {
+      const now = Date.now();
+      if (now - lastClockTick >= 1000) {
+        const deltaSec = Math.floor((now - lastClockTick) / 1000);
+        lastClockTick += deltaSec * 1000;
+        elapsedSecRef.current += deltaSec;
+        setElapsedSec(elapsedSecRef.current);
       }
       cycleRef.current?.();
     }, 550);
-    return () => clearInterval(heartbeat);
-  }, [running]);
+  return () => clearInterval(heartbeat);
+}, [running]);
 
-  function handleStart(openConnectModal: () => void) {
-    if (!user) {
-      openConnectModal();
+function handleStart(openConnectModal: () => void) {
+  if (!user) {
+    openConnectModal();
+    return;
+  }
+  const parsedStake = Number(stakeInput);
+  const parsedTp = Number(tpInput);
+  const parsedSl = Number(slInput);
+  if (Number.isNaN(parsedStake) || parsedStake < 0.35) {
+    pushLog("Base Stake must be at least $0.35.", "warn");
+    return;
+  }
+  if (Number.isNaN(parsedTp) || parsedTp < 0.5 || Number.isNaN(parsedSl) || parsedSl < 0.5) {
+    pushLog("Target Profit and Stop Loss must be at least $0.50.", "warn");
+    return;
+  }
+  if (isReal && !confirmReal) {
+    pushLog("Confirm real-account execution checkbox first.", "warn");
+    return;
+  }
+    if (haltReason) {
+      pushLog(`Engine halted (${haltReason}). Click Reset Session to start a fresh cycle.`, "warn");
       return;
-    }
-    if (isReal && !confirmReal) {
-      pushLog("Confirm real-account execution checkbox first.", "warn");
-      return;
-    }
-    setHaltReason(null);
-    if (startedAtRef.current === 0) {
-      startedAtRef.current = Date.now();
     }
     nextAllowedAtRef.current = 0;
     setRunning(true);
@@ -754,7 +856,7 @@ export function PrecisionStrikeWorkspace() {
   function handleResetSession() {
     setRunning(false);
     setHaltReason(null);
-    startedAtRef.current = 0;
+    elapsedSecRef.current = 0;
     nextAllowedAtRef.current = 0;
     stateRef.current = {
       stageIdx: 0,
@@ -1164,13 +1266,17 @@ export function PrecisionStrikeWorkspace() {
                               >
                                 <input
                                   type="number"
-                                  min="1"
-                                  max="60"
+                                  min={st.unit === "s" ? 15 : 1}
+                                  max={isDigitStrategy || st.unit === "t" ? 10 : st.unit === "s" ? 300 : 60}
                                   disabled={running}
                                   value={st.duration}
                                   onChange={(e) =>
                                     updateStage(idx, {
-                                      duration: Math.max(1, Number(e.target.value) || 1),
+                                      duration: clampDurationForUnit(
+                                        Number(e.target.value) || 1,
+                                        st.unit,
+                                        isDigitStrategy
+                                      ),
                                     })
                                   }
                                   className="font-mono-num w-14 rounded-lg border px-2 py-1.5 text-center font-bold outline-none"
@@ -1180,40 +1286,42 @@ export function PrecisionStrikeWorkspace() {
                                   }}
                                 />
                                 <select
-                                  disabled={running}
-                                  value={st.unit}
-                                  onChange={(e) =>
+                                  disabled={running || isDigitStrategy}
+                                  value={isDigitStrategy ? "t" : st.unit}
+                                  onChange={(e) => {
+                                    const nextUnit = e.target.value as DurationUnit;
                                     updateStage(idx, {
-                                      unit: e.target.value as DurationUnit,
-                                    })
-                                  }
-                                  className="rounded-lg border px-2 py-1.5 font-semibold outline-none"
+                                      unit: nextUnit,
+                                      duration: clampDurationForUnit(st.duration, nextUnit, isDigitStrategy),
+                                    });
+                                  }}
+                                  className="rounded-lg border px-2 py-1.5 font-semibold outline-none disabled:opacity-60"
                                   style={{
                                     borderColor: "var(--ti-border-strong)",
                                     backgroundColor: "var(--ti-bg-elevated)",
                                   }}
                                 >
                                   <option value="t">Ticks</option>
-                                  <option value="s">Sec</option>
-                                  <option value="m">Min</option>
+                                  {!isDigitStrategy && <option value="s">Sec</option>}
+                                  {!isDigitStrategy && <option value="m">Min</option>}
                                 </select>
 
                                 {(strategyId === "ou_rotation" || strategyId === "diff_rotation") && (
                                   <input
                                     type="number"
-                                    min="0"
-                                    max="9"
+                                    min={strategyId === "ou_rotation" && st.side !== "PRIMARY" ? 1 : 0}
+                                    max={strategyId === "ou_rotation" && st.side !== "SECONDARY" ? 8 : 9}
                                     disabled={running}
                                     value={st.barrier}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const raw = Math.round(Number(e.target.value) || 0);
+                                      const minB = strategyId === "ou_rotation" && st.side !== "PRIMARY" ? 1 : 0;
+                                      const maxB = strategyId === "ou_rotation" && st.side !== "SECONDARY" ? 8 : 9;
                                       updateStage(idx, {
-                                        barrier: Math.max(
-                                          0,
-                                          Math.min(9, Math.round(Number(e.target.value) || 0))
-                                        ),
-                                      })
-                                    }
-                                    title="Digit Prediction (0–9)"
+                                        barrier: Math.max(minB, Math.min(maxB, raw)),
+                                      });
+                                    }}
+                                    title="Digit Prediction"
                                     className="font-mono-num w-12 rounded-lg border px-2 py-1.5 text-center font-extrabold text-[#FF5416] outline-none"
                                     style={{
                                       borderColor: "var(--ti-border-strong)",
@@ -1305,12 +1413,18 @@ export function PrecisionStrikeWorkspace() {
                           </label>
                           <input
                             type="number"
-                            min="1"
-                            max="60"
+                            min={zigzagUnit === "s" ? 15 : 1}
+                            max={isDigitStrategy || zigzagUnit === "t" ? 10 : zigzagUnit === "s" ? 300 : 60}
                             disabled={running}
                             value={zigzagDuration}
                             onChange={(e) =>
-                              setZigzagDuration(Math.max(1, Number(e.target.value) || 1))
+                              setZigzagDuration(
+                                clampDurationForUnit(
+                                  Number(e.target.value) || 1,
+                                  zigzagUnit,
+                                  isDigitStrategy
+                                )
+                              )
                             }
                             className="font-mono-num w-full rounded-xl border px-3 py-1.5 font-bold outline-none"
                             style={{
@@ -1325,18 +1439,24 @@ export function PrecisionStrikeWorkspace() {
                             Unit
                           </label>
                           <select
-                            disabled={running}
-                            value={zigzagUnit}
-                            onChange={(e) => setZigzagUnit(e.target.value as DurationUnit)}
-                            className="w-full rounded-xl border px-3 py-1.5 font-semibold outline-none"
+                            disabled={running || isDigitStrategy}
+                            value={isDigitStrategy ? "t" : zigzagUnit}
+                            onChange={(e) => {
+                              const nextUnit = e.target.value as DurationUnit;
+                              setZigzagUnit(nextUnit);
+                              setZigzagDuration((d) =>
+                                clampDurationForUnit(d, nextUnit, isDigitStrategy)
+                              );
+                            }}
+                            className="w-full rounded-xl border px-3 py-1.5 font-semibold outline-none disabled:opacity-60"
                             style={{
                               borderColor: "var(--ti-border-strong)",
                               backgroundColor: "var(--ti-bg-surface)",
                             }}
                           >
                             <option value="t">Ticks</option>
-                            <option value="s">Seconds</option>
-                            <option value="m">Minutes</option>
+                            {!isDigitStrategy && <option value="s">Seconds</option>}
+                            {!isDigitStrategy && <option value="m">Minutes</option>}
                           </select>
                         </div>
                       </div>
@@ -1808,6 +1928,7 @@ export function PrecisionStrikeWorkspace() {
                       <input
                         type="checkbox"
                         checked={confirmReal}
+                        disabled={running}
                         onChange={(e) => setConfirmReal(e.target.checked)}
                         className="mt-0.5 accent-[#FF5416]"
                       />
@@ -1867,8 +1988,8 @@ export function PrecisionStrikeWorkspace() {
 
             <TradeJournalPanel botSlug="precision-strike" botTitle="Precision Strike" />
           </div>
-        );
-      }}
-    </WorkspaceShell>
+  );
+}}
+    </WorkspaceShell >
   );
 }
