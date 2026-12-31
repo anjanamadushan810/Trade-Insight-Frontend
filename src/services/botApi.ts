@@ -112,48 +112,37 @@ function buildSimulatedTrade(
   const digit = Math.floor(Math.random() * 10);
   const barrier = payload.barrier !== undefined ? Number(payload.barrier) : 4;
   let won = false;
-  let payoutFactor = 0.95;
 
   switch (payload.contract_type) {
     case "DIGITDIFF":
       won = digit !== barrier;
-      payoutFactor = 0.096;
       break;
     case "DIGITMATCH":
       won = digit === barrier;
-      payoutFactor = 8.0;
       break;
-    case "DIGITOVER": {
+    case "DIGITOVER":
       won = digit > barrier;
-      const winProb = Math.max(0.1, (9 - barrier) / 10);
-      payoutFactor =
-        barrier === 0 ? 0.07 : barrier === 1 ? 0.22 : barrier === 3 ? 0.6 : Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
       break;
-    }
-    case "DIGITUNDER": {
+    case "DIGITUNDER":
       won = digit < barrier;
-      const winProb = Math.max(0.1, barrier / 10);
-      payoutFactor =
-        barrier === 9 ? 0.07 : barrier === 8 ? 0.22 : barrier === 6 ? 0.6 : Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
       break;
-    }
     case "DIGITEVEN":
       won = digit % 2 === 0;
-      payoutFactor = 0.95;
       break;
     case "DIGITODD":
       won = digit % 2 === 1;
-      payoutFactor = 0.95;
       break;
     case "ACCU":
       won = Math.random() < (payload.sim_win_prob ?? 0.72);
-      payoutFactor = payload.sim_payout_factor ?? 0.35;
       break;
     default:
       won = Math.random() < (payload.sim_win_prob ?? 0.54);
-      payoutFactor = payload.sim_payout_factor ?? 0.85;
       break;
   }
+
+  const payoutFactor =
+    payload.sim_payout_factor ??
+    getContractProfitFactor(payload.contract_type, barrier, payload.growth_rate);
 
   const stake = Number(payload.stake) || 1;
   const profit = Math.round((won ? stake * payoutFactor : -stake) * 100) / 100;
@@ -366,13 +355,35 @@ function startLocalSandboxBotLoop(
     );
 
     tradesCount += 1;
+    let maxStepResetTriggered = false;
     if (trade.status === "won") {
       winsCount += 1;
       cumLoss = 0;
-      step = payload.strategy === "anti_martingale" ? Math.min(step + 1, effectiveMaxSteps) : 0;
+      if (payload.strategy === "anti_martingale") {
+        const nextAntiStep = step + 1;
+        if (nextAntiStep > effectiveMaxSteps) {
+          step = 0;
+          maxStepResetTriggered = true;
+        } else {
+          step = nextAntiStep;
+        }
+      } else {
+        step = 0;
+      }
     } else {
       cumLoss = Math.round((cumLoss + currentStake) * 100) / 100;
-      step = payload.strategy === "martingale" ? Math.min(step + 1, effectiveMaxSteps) : 0;
+      if (payload.strategy === "martingale") {
+        const nextMartStep = step + 1;
+        if (nextMartStep > effectiveMaxSteps) {
+          step = 0;
+          cumLoss = 0;
+          maxStepResetTriggered = true;
+        } else {
+          step = nextMartStep;
+        }
+      } else {
+        step = 0;
+      }
     }
 
     netPnl = Math.round((netPnl + trade.profit) * 100) / 100;
@@ -418,7 +429,11 @@ function startLocalSandboxBotLoop(
       level: trade.status === "won" ? "success" : "warn",
       category: "trades",
       message: `[${getBotDisplayName(botSlug)
-        }] ${payload.contract_type} ${payload.market} -> ${trade.status.toUpperCase()} (${trade.profit >= 0 ? "+" : ""}${trade.profit.toFixed(2)} USD, Net ${netPnl >= 0 ? "+" : ""}${netPnl.toFixed(2)})`,
+        }] ${payload.contract_type} ${payload.market} -> ${trade.status.toUpperCase()} (${trade.profit >= 0 ? "+" : ""}${trade.profit.toFixed(2)} USD, Net ${netPnl >= 0 ? "+" : ""}${netPnl.toFixed(2)})${
+        maxStepResetTriggered
+          ? ` · Max Steps (${effectiveMaxSteps}) reached, reset to $${payload.stake.toFixed(2)}`
+          : ""
+      }`,
     });
 
     if (nextStatus !== "running") {

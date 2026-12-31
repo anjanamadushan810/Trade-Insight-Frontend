@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Clock,
   Info,
@@ -111,6 +111,7 @@ export function BotAutoRunnerPanel({
   const [autoMatchMult, setAutoMatchMult] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const wasActiveRef = useRef(false);
 
   useEffect(() => {
     if (controlledBarrier !== undefined) {
@@ -124,8 +125,26 @@ export function BotAutoRunnerPanel({
   const isPaused = live.status === "paused";
   const isActive = isRunning || isPaused;
 
+  useEffect(() => {
+    if (wasActiveRef.current && !isActive) {
+      setTakeProfit("10.0");
+      setStopLoss("10.0");
+    }
+    wasActiveRef.current = isActive;
+  }, [isActive]);
+
   const isDigitContract = contractType.startsWith("DIGIT");
   const needsBarrier = ["DIGITOVER", "DIGITUNDER", "DIGITDIFF", "DIGITMATCH"].includes(contractType);
+
+  useEffect(() => {
+    if (isDigitContract && durationUnit !== "t") {
+      setDurationUnit("t");
+      const cur = Number(duration) || 1;
+      if (cur < 1 || cur > 10) {
+        setDuration("1");
+      }
+    }
+  }, [isDigitContract, durationUnit, duration]);
   const profitFactor = getContractProfitFactor(
     contractType,
     needsBarrier ? activeBarrier : undefined
@@ -179,8 +198,22 @@ export function BotAutoRunnerPanel({
       setError("Stop Loss must be greater than or equal to Base Stake.");
       return;
     }
-    if (Number.isNaN(parsedDur) || parsedDur < 1) {
-      setError("Duration must be at least 1.");
+    if (Number.isNaN(parsedDur) || parsedDur < DURATION_PRESETS[durationUnit].min || parsedDur > DURATION_PRESETS[durationUnit].max) {
+      setError(
+        `Duration must be between ${DURATION_PRESETS[durationUnit].min} and ${DURATION_PRESETS[durationUnit].max} ${DURATION_PRESETS[durationUnit].label}.`
+      );
+      return;
+    }
+    if (isDigitContract && durationUnit !== "t") {
+      setError("Digit contracts execute in Ticks (1–10t). Switch Duration to Ticks.");
+      return;
+    }
+    if (contractType === "DIGITOVER" && activeBarrier >= 9) {
+      setError("Digit Over requires Target Digit 0–8 (no digit is strictly above 9).");
+      return;
+    }
+    if (contractType === "DIGITUNDER" && activeBarrier <= 0) {
+      setError("Digit Under requires Target Digit 1–9 (no digit is strictly below 0).");
       return;
     }
     if (isReal && !confirmReal) {
@@ -234,6 +267,7 @@ export function BotAutoRunnerPanel({
   async function handleStop() {
     if (!live.sessionId || busy) return;
     setBusy(true);
+    setError(null);
     try {
       await stopAiAutoTrader(live.sessionId, botSlug);
       addConsoleEntry({
@@ -241,6 +275,13 @@ export function BotAutoRunnerPanel({
         category: "trades",
         message: `${botTitle} stopped · Net P/L ${live.netPnl >= 0 ? "+" : ""}${live.netPnl.toFixed(2)} USD`,
       });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to stop bot";
+      if (msg.toLowerCase().includes("not found")) {
+        useBotStore.getState().resetBot(botSlug);
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -249,9 +290,17 @@ export function BotAutoRunnerPanel({
   async function handlePauseResume() {
     if (!live.sessionId || busy) return;
     setBusy(true);
+    setError(null);
     try {
       if (isPaused) await resumeBotSession(live.sessionId, botSlug);
       else await pauseBotSession(live.sessionId, botSlug);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to toggle pause";
+      if (msg.toLowerCase().includes("not found")) {
+        useBotStore.getState().resetBot(botSlug);
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -274,7 +323,7 @@ export function BotAutoRunnerPanel({
                   isPaused ? "bg-[#F59E0B]" : "bg-[#22C55E] animate-pulse"
                 }`}
               />
-              {isPaused ? "BOT PAUSED" : "AUTO BOT RUNNING"}
+              {isPaused ? "BOT PAUSED" : "AUTO BOT RUNNING"} · {live.market}
             </span>
             <span
               className={`font-mono-num text-sm font-extrabold ${
@@ -402,9 +451,9 @@ export function BotAutoRunnerPanel({
               <button
                 key={unit}
                 type="button"
-                disabled={isActive}
+                disabled={isActive || (isDigitContract && unit !== "t")}
                 onClick={() => handleUnitSwitch(unit)}
-                className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
+                className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   durationUnit === unit
                     ? "bg-[#FF5416] text-white"
                     : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
