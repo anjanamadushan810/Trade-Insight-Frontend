@@ -10,6 +10,8 @@ import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { PatternVaultWorkspace } from "@/components/bots/PatternVaultWorkspace";
 import { BotAutoRunnerPanel, type RecoveryStrategy } from "@/components/trading/BotAutoRunnerPanel";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
@@ -110,6 +112,7 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
                   <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
                     {info.badge}
                   </span>
+                  <HelpTipButton topic={BOT_HELP_TOPICS.precisionClassic} label="Guide" />
                 </div>
                 <p className="text-xs text-[var(--ti-text-secondary)]">{info.subtitle}</p>
               </div>

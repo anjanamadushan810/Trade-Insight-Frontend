@@ -32,6 +32,8 @@ import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type SniperStrategyId =
@@ -660,9 +662,8 @@ export function PrecisionStrikeWorkspace() {
       addConsoleEntry({
         level: won ? "success" : "warn",
         category: "trades",
-        message: `[Precision Strike · ${spec.stageTag}] ${spec.marketSymbol} ${spec.contractType} -> ${
-          won ? "WON" : "LOST"
-        } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
+        message: `[Precision Strike · ${spec.stageTag}] ${spec.marketSymbol} ${spec.contractType} -> ${won ? "WON" : "LOST"
+          } (${trade.profit >= 0 ? "+" : ""}$${trade.profit.toFixed(2)})`,
       });
 
       if (hitMaxLevelStop) {
@@ -830,6 +831,7 @@ export function PrecisionStrikeWorkspace() {
                     >
                       MULTI-STAGE ROTATION &amp; VIRTUAL HOOK
                     </span>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.precisionStrike} label="How it works" />
                   </div>
                   <p className="text-xs text-[var(--ti-text-secondary)]">
                     3-stage market/contract rotation, Zigzag 7-tick momentum scanner, Virtual Hook gating, and Smart Recovery.
@@ -1039,24 +1041,22 @@ export function PrecisionStrikeWorkspace() {
                           type="button"
                           disabled={running}
                           onClick={() => setStrategyId(st.id)}
-                          className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition cursor-pointer disabled:opacity-55 ${
-                            active
+                          className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition cursor-pointer disabled:opacity-55 ${active
                               ? "border-[#FF5416] bg-gradient-to-r from-[#FF6B35] to-[#FF5416] text-white shadow-sm"
                               : "hover:border-[#FF5416]/60 text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
-                          }`}
+                            }`}
                           style={
                             active
                               ? undefined
                               : {
-                                  borderColor: "var(--ti-border-strong)",
-                                  backgroundColor: "var(--ti-bg-elevated)",
-                                }
+                                borderColor: "var(--ti-border-strong)",
+                                backgroundColor: "var(--ti-bg-elevated)",
+                              }
                           }
                         >
                           <span
-                            className={`text-[9px] font-extrabold uppercase tracking-wider ${
-                              active ? "text-white/85" : "text-[var(--ti-text-muted)]"
-                            }`}
+                            className={`text-[9px] font-extrabold uppercase tracking-wider ${active ? "text-white/85" : "text-[var(--ti-text-muted)]"
+                              }`}
                           >
                             {st.family}
                           </span>
@@ -1095,9 +1095,8 @@ export function PrecisionStrikeWorkspace() {
                             >
                               <div className="flex items-center gap-2 sm:col-span-2">
                                 <span
-                                  className={`h-2 w-2 rounded-full ${
-                                    isCurrent ? "animate-pulse bg-[#FF5416]" : "bg-[var(--ti-text-muted)]/40"
-                                  }`}
+                                  className={`h-2 w-2 rounded-full ${isCurrent ? "animate-pulse bg-[#FF5416]" : "bg-[var(--ti-text-muted)]/40"
+                                    }`}
                                 />
                                 <span className="font-mono-num font-extrabold text-[11px]">
                                   Stage #{idx + 1}
@@ -1158,11 +1157,10 @@ export function PrecisionStrikeWorkspace() {
 
                               {/* Duration + Optional Barrier */}
                               <div
-                                className={`flex items-center gap-1.5 ${
-                                  strategyId === "ou_rotation" || strategyId === "diff_rotation"
+                                className={`flex items-center gap-1.5 ${strategyId === "ou_rotation" || strategyId === "diff_rotation"
                                     ? "sm:col-span-4"
                                     : "sm:col-span-4"
-                                }`}
+                                  }`}
                               >
                                 <input
                                   type="number"
@@ -1249,18 +1247,17 @@ export function PrecisionStrikeWorkspace() {
                                 type="button"
                                 disabled={running}
                                 onClick={() => setRotateRule(rule.id)}
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
-                                  active
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${active
                                     ? "border-[#FF5416] bg-[#FF5416] text-white"
                                     : "text-[var(--ti-text-secondary)]"
-                                }`}
+                                  }`}
                                 style={
                                   active
                                     ? undefined
                                     : {
-                                        borderColor: "var(--ti-border-strong)",
-                                        backgroundColor: "var(--ti-bg-surface)",
-                                      }
+                                      borderColor: "var(--ti-border-strong)",
+                                      backgroundColor: "var(--ti-bg-surface)",
+                                    }
                                 }
                               >
                                 {rule.label}
@@ -1415,22 +1412,20 @@ export function PrecisionStrikeWorkspace() {
                       <button
                         type="button"
                         onClick={() => setConsoleTab("console")}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                          consoleTab === "console"
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${consoleTab === "console"
                             ? "bg-[var(--ti-accent-primary)] text-white"
                             : "text-[var(--ti-text-secondary)]"
-                        }`}
+                          }`}
                       >
                         Output Console
                       </button>
                       <button
                         type="button"
                         onClick={() => setConsoleTab("orders")}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                          consoleTab === "orders"
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${consoleTab === "orders"
                             ? "bg-[var(--ti-accent-primary)] text-white"
                             : "text-[var(--ti-text-secondary)]"
-                        }`}
+                          }`}
                       >
                         Settled ({orders.length})
                       </button>
@@ -1584,9 +1579,15 @@ export function PrecisionStrikeWorkspace() {
                       <div className="flex items-center gap-2">
                         <Shield className="h-4 w-4 text-cyan-400" />
                         <div>
-                          <span className="block text-xs font-extrabold">
-                            Virtual Hook Pre-Filter
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="block text-xs font-extrabold">
+                              Virtual Hook Pre-Filter
+                            </span>
+                            <HelpTipButton
+                              topic={BOT_HELP_TOPICS.precisionStrike}
+                              ariaLabel="Explain Virtual Hook Pre-Filter"
+                            />
+                          </div>
                           <span className="text-[10px] text-[var(--ti-text-muted)]">
                             Wait for simulated loss streak before firing cash trades
                           </span>
@@ -1596,11 +1597,10 @@ export function PrecisionStrikeWorkspace() {
                         type="button"
                         disabled={running}
                         onClick={() => setVirtualHookEnabled((v) => !v)}
-                        className={`rounded-full px-3 py-1 text-[10.5px] font-extrabold transition cursor-pointer disabled:opacity-50 ${
-                          virtualHookEnabled
+                        className={`rounded-full px-3 py-1 text-[10.5px] font-extrabold transition cursor-pointer disabled:opacity-50 ${virtualHookEnabled
                             ? "bg-cyan-500 text-slate-950"
                             : "bg-[var(--ti-bg-surface)] text-[var(--ti-text-muted)]"
-                        }`}
+                          }`}
                       >
                         {virtualHookEnabled ? "ON" : "OFF"}
                       </button>
@@ -1671,15 +1671,15 @@ export function PrecisionStrikeWorkspace() {
                           style={
                             recoveryStrategy === opt.id
                               ? {
-                                  borderColor: "#FF5416",
-                                  backgroundColor: "var(--ti-accent-glow)",
-                                  color: "var(--ti-accent-primary)",
-                                }
+                                borderColor: "#FF5416",
+                                backgroundColor: "var(--ti-accent-glow)",
+                                color: "var(--ti-accent-primary)",
+                              }
                               : {
-                                  borderColor: "var(--ti-border-subtle)",
-                                  backgroundColor: "var(--ti-bg-elevated)",
-                                  color: "var(--ti-text-secondary)",
-                                }
+                                borderColor: "var(--ti-border-subtle)",
+                                backgroundColor: "var(--ti-bg-elevated)",
+                                color: "var(--ti-text-secondary)",
+                              }
                           }
                         >
                           {opt.label}
@@ -1716,18 +1716,17 @@ export function PrecisionStrikeWorkspace() {
                               type="button"
                               disabled={running}
                               onClick={() => setOnMaxLevel(opt.id)}
-                              className={`rounded-lg border px-2.5 py-1 font-bold transition cursor-pointer ${
-                                onMaxLevel === opt.id
+                              className={`rounded-lg border px-2.5 py-1 font-bold transition cursor-pointer ${onMaxLevel === opt.id
                                   ? "border-[#FF5416] bg-[#FF5416] text-white"
                                   : "text-[var(--ti-text-muted)]"
-                              }`}
+                                }`}
                               style={
                                 onMaxLevel === opt.id
                                   ? undefined
                                   : {
-                                      borderColor: "var(--ti-border-subtle)",
-                                      backgroundColor: "var(--ti-bg-elevated)",
-                                    }
+                                    borderColor: "var(--ti-border-subtle)",
+                                    backgroundColor: "var(--ti-bg-elevated)",
+                                  }
                               }
                             >
                               {opt.label}

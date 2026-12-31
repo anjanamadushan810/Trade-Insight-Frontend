@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Crosshair,
   Flame,
+  HelpCircle,
   Pause,
   Play,
   RotateCcw,
@@ -15,6 +16,7 @@ import {
   Square,
   TrendingDown,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { executeInstantTrade, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
@@ -32,6 +34,8 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore, type TickPoint } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
@@ -46,6 +50,7 @@ type VaultTradeMode =
 
 type StrategyTab = "EO" | "LH" | "RF" | "DIFF";
 type RecoveryMode = "martingale" | "fixed" | "anti_martingale";
+type PatternMatchMode = "fresh" | "sliding";
 type RunStatus = "standby" | "running" | "paused" | "stopped_tp" | "stopped_sl" | "stopped_manual";
 
 interface VaultMarketOption {
@@ -335,6 +340,7 @@ export function PatternVaultWorkspace() {
 
   const [tradeMode, setTradeMode] = useState<VaultTradeMode>("DIGITODD");
   const [pattern, setPattern] = useState<string>("OOOOO");
+  const [patternMatchMode, setPatternMatchMode] = useState<PatternMatchMode>("fresh");
   const [barrier, setBarrier] = useState<number>(4);
   const [market, setMarket] = useState<string>(symbol || "1HZ100V");
   const [tickDuration, setTickDuration] = useState<number>(1);
@@ -369,12 +375,28 @@ export function PatternVaultWorkspace() {
   const [sessionTrades, setSessionTrades] = useState<SessionTradeRow[]>([]);
   const [inFlight, setInFlight] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
+  const [freshAfterTs, setFreshAfterTs] = useState<number>(0);
+  const [showPatternModeInfo, setShowPatternModeInfo] = useState<boolean>(false);
 
   const lastTickTsRef = useRef<number>(0);
+  const freshAfterTsRef = useRef<number>(0);
+  const inFlightRef = useRef<boolean>(false);
+  const runStatusRef = useRef<RunStatus>("standby");
+  const runtimeRef = useRef({
+    sessionPnl: 0,
+    tradesCount: 0,
+    winsCount: 0,
+    step: 0,
+    cumLoss: 0,
+    currentStake: 0.35,
+    peakStake: 0.35,
+  });
   const connectModalRef = useRef<(() => void) | null>(null);
   const executeRef = useRef<
     ((triggerReason: string, overrideBarrier?: number) => Promise<void>) | null
   >(null);
+
+  runStatusRef.current = runStatus;
 
   const isReal = user?.active_account?.account_type === "real";
   const activeTab = getStrategyTab(tradeMode);
@@ -440,10 +462,36 @@ export function PatternVaultWorkspace() {
   const sessionRoiPct =
     effectiveStartBal > 0 ? Math.round((sessionPnl / effectiveStartBal) * 10000) / 100 : 0;
 
-  const signalEval = useMemo(
-    () => evaluatePatternState(tradeMode, activePattern, digitsHistory, ticksHistory, barrier),
-    [tradeMode, activePattern, digitsHistory, ticksHistory, barrier]
-  );
+  const signalEval = useMemo(() => {
+    if (patternMatchMode === "fresh" && freshAfterTs > 0 && activePattern) {
+      const freshTicks = ticksHistory.filter((t) => t.ts > freshAfterTs);
+      if (freshTicks.length === 0) {
+        return {
+          matched: false,
+          progress: 0,
+          targetLen: activePattern.length,
+          tokens: buildSignalTokens(tradeMode, digitsHistory, ticksHistory, barrier),
+        };
+      }
+      const freshDigits = digitsHistory.slice(-freshTicks.length);
+      const rfTicks =
+        getStrategyTab(tradeMode) === "RF"
+          ? ticksHistory.slice(-(freshTicks.length + 1))
+          : freshTicks;
+      const scoped = evaluatePatternState(
+        tradeMode,
+        activePattern,
+        freshDigits,
+        rfTicks,
+        barrier
+      );
+      return {
+        ...scoped,
+        tokens: buildSignalTokens(tradeMode, digitsHistory, ticksHistory, barrier),
+      };
+    }
+    return evaluatePatternState(tradeMode, activePattern, digitsHistory, ticksHistory, barrier);
+  }, [patternMatchMode, freshAfterTs, tradeMode, activePattern, digitsHistory, ticksHistory, barrier]);
 
   const riskGaugeRatio = useMemo(() => {
     if (sessionPnl >= 0) {
@@ -486,22 +534,28 @@ export function PatternVaultWorkspace() {
   }
 
   async function executeSingleTrade(triggerReason: string, overrideBarrier?: number) {
-    if (inFlight || runStatus !== "running") return;
+    if (inFlightRef.current || runStatusRef.current !== "running") return;
     if (!user) {
       setRunStatus("standby");
+      runStatusRef.current = "standby";
       connectModalRef.current?.();
       return;
     }
     if (isReal && !confirmReal) {
       setRunStatus("stopped_manual");
+      runStatusRef.current = "stopped_manual";
       pushLog("Paused: Confirm real-account execution checkbox first.", "warn");
       return;
     }
 
-    const stakeToUse = Math.max(0.35, Math.round(currentStake * 100) / 100);
-    const activeBarrierNum = overrideBarrier ?? barrier;
+    inFlightRef.current = true;
     setInFlight(true);
-    setPeakStake((prev) => Math.max(prev, stakeToUse));
+    const cur = runtimeRef.current;
+    const stakeToUse = Math.max(0.35, Math.round(cur.currentStake * 100) / 100);
+    const activeBarrierNum = overrideBarrier ?? barrier;
+    const nextPeak = Math.max(cur.peakStake, stakeToUse);
+    runtimeRef.current.peakStake = nextPeak;
+    setPeakStake(nextPeak);
     pushLog(
       `${triggerReason} -> Firing ${MODE_LABELS[tradeMode]}${
         usesBarrier ? ` (${activeBarrierNum})` : ""
@@ -523,31 +577,68 @@ export function PatternVaultWorkspace() {
       });
 
       const won = trade.status === "won";
-      const nextPnl = Math.round((sessionPnl + trade.profit) * 100) / 100;
-      const nextTrades = tradesCount + 1;
-      const nextWins = winsCount + (won ? 1 : 0);
-      const nextCumLoss = won ? 0 : Math.round((cumLoss + stakeToUse) * 100) / 100;
+      const nextPnl = Math.round((cur.sessionPnl + trade.profit) * 100) / 100;
+      const nextTrades = cur.tradesCount + 1;
+      const nextWins = cur.winsCount + (won ? 1 : 0);
 
-      let nextStep = step;
+      let nextStep = 0;
+      let nextCumLoss = 0;
+      let nextStake = baseStake;
+      let hitStepCapReset = false;
+
       if (recoveryMode === "fixed") {
         nextStep = 0;
+        nextCumLoss = 0;
+        nextStake = baseStake;
       } else if (recoveryMode === "martingale") {
-        nextStep = won ? 0 : Math.min(step + 1, maxSteps);
-      } else {
-        nextStep = won ? Math.min(step + 1, maxSteps) : 0;
-      }
-
-      let nextStake = baseStake;
-      if (nextStep > 0) {
-        if (recoveryMode === "martingale" && useExactCumulative) {
-          nextStake = computeNextCumulativeRecoveryStake(baseStake, nextCumLoss, profitFactor);
+        if (won) {
+          nextStep = 0;
+          nextCumLoss = 0;
+          nextStake = baseStake;
         } else {
+          const candidateStep = cur.step + 1;
+          if (candidateStep > maxSteps) {
+            // Reset cleanly back to base stake when Max Recovery Steps limit is reached
+            nextStep = 0;
+            nextCumLoss = 0;
+            nextStake = baseStake;
+            hitStepCapReset = true;
+          } else {
+            nextStep = candidateStep;
+            nextCumLoss = Math.round((cur.cumLoss + stakeToUse) * 100) / 100;
+            nextStake = useExactCumulative
+              ? computeNextCumulativeRecoveryStake(baseStake, nextCumLoss, profitFactor)
+              : Math.min(
+                  MAX_DERIV_STAKE,
+                  Math.round(baseStake * Math.pow(multiplier, nextStep) * 100) / 100
+                );
+          }
+        }
+      } else {
+        // anti_martingale
+        if (!won || cur.step + 1 > maxSteps) {
+          nextStep = 0;
+          nextCumLoss = 0;
+          nextStake = baseStake;
+        } else {
+          nextStep = cur.step + 1;
+          nextCumLoss = 0;
           nextStake = Math.min(
             MAX_DERIV_STAKE,
             Math.round(baseStake * Math.pow(multiplier, nextStep) * 100) / 100
           );
         }
       }
+
+      runtimeRef.current = {
+        sessionPnl: nextPnl,
+        tradesCount: nextTrades,
+        winsCount: nextWins,
+        step: nextStep,
+        cumLoss: nextCumLoss,
+        currentStake: nextStake,
+        peakStake: nextPeak,
+      };
 
       setSessionPnl(nextPnl);
       setLastReturn(trade.profit);
@@ -556,7 +647,6 @@ export function PatternVaultWorkspace() {
       setStep(nextStep);
       setCumLoss(nextCumLoss);
       setCurrentStake(nextStake);
-      setPeakStake((prev) => Math.max(prev, stakeToUse));
 
       const detailText = activePattern
         ? overrideBarrier !== undefined
@@ -596,17 +686,34 @@ export function PatternVaultWorkspace() {
         won ? "win" : "loss"
       );
 
+      if (hitStepCapReset) {
+        pushLog(
+          `Max Recovery Step (${maxSteps}) reached — stake reset safely to Base $${baseStake.toFixed(2)}.`,
+          "warn"
+        );
+      }
+
       if (nextPnl >= targetProfit) {
         setRunStatus("stopped_tp");
+        runStatusRef.current = "stopped_tp";
         pushLog(`Target Profit (+$${targetProfit.toFixed(2)}) reached! Engine stopped.`, "win");
       } else if (nextPnl <= -Math.abs(stopLoss)) {
         setRunStatus("stopped_sl");
+        runStatusRef.current = "stopped_sl";
         pushLog(`Stop Loss (-$${stopLoss.toFixed(2)}) reached. Engine halted safely.`, "warn");
       }
     } catch (err) {
       setRunStatus("stopped_manual");
+      runStatusRef.current = "stopped_manual";
       pushLog(err instanceof Error ? err.message : "Trade execution failed", "warn");
     } finally {
+      const latestSettledTs =
+        useTickStore.getState().ticksHistory[useTickStore.getState().ticksHistory.length - 1]?.ts ??
+        Date.now();
+      lastTickTsRef.current = latestSettledTs;
+      freshAfterTsRef.current = latestSettledTs;
+      setFreshAfterTs(latestSettledTs);
+      inFlightRef.current = false;
       setInFlight(false);
     }
   }
@@ -614,18 +721,25 @@ export function PatternVaultWorkspace() {
   executeRef.current = executeSingleTrade;
 
   useEffect(() => {
-    if (runStatus !== "running" || !activePattern) return;
+    if (runStatus !== "running" || !activePattern || inFlightRef.current) return;
     const latestTick = ticksHistory[ticksHistory.length - 1];
     if (!latestTick || latestTick.ts <= lastTickTsRef.current) return;
     lastTickTsRef.current = latestTick.ts;
 
-    const check = evaluatePatternState(
-      tradeMode,
-      activePattern,
-      digitsHistory,
-      ticksHistory,
-      barrier
-    );
+    let check;
+    if (patternMatchMode === "fresh") {
+      const freshTicks = ticksHistory.filter((t) => t.ts > freshAfterTsRef.current);
+      if (freshTicks.length === 0) return;
+      const freshDigits = digitsHistory.slice(-freshTicks.length);
+      const rfTicks =
+        getStrategyTab(tradeMode) === "RF"
+          ? ticksHistory.slice(-(freshTicks.length + 1))
+          : freshTicks;
+      check = evaluatePatternState(tradeMode, activePattern, freshDigits, rfTicks, barrier);
+    } else {
+      check = evaluatePatternState(tradeMode, activePattern, digitsHistory, ticksHistory, barrier);
+    }
+
     if (check.matched) {
       const reason =
         check.dynamicBarrier !== undefined
@@ -633,7 +747,7 @@ export function PatternVaultWorkspace() {
           : `Pattern [${activePattern}] matched`;
       void executeRef.current?.(reason, check.dynamicBarrier);
     }
-  }, [runStatus, activePattern, tradeMode, barrier, digitsHistory, ticksHistory]);
+  }, [runStatus, activePattern, patternMatchMode, tradeMode, barrier, digitsHistory, ticksHistory]);
 
   useEffect(() => {
     if (runStatus !== "running" || activePattern) return;
@@ -670,29 +784,55 @@ export function PatternVaultWorkspace() {
       return;
     }
 
+    const roundedBase = Math.round(s * 100) / 100;
     if (runStatus === "stopped_tp" || runStatus === "stopped_sl" || runStatus === "stopped_manual") {
       setStartBalance(activeBalance ?? effectiveCurBal);
       setSessionPnl(0);
       setLastReturn(0);
       setStep(0);
       setCumLoss(0);
-      setCurrentStake(Math.round(s * 100) / 100);
-      setPeakStake(Math.round(s * 100) / 100);
+      setCurrentStake(roundedBase);
+      setPeakStake(roundedBase);
       setWinsCount(0);
       setTradesCount(0);
+      setSessionTrades([]);
+      runtimeRef.current = {
+        sessionPnl: 0,
+        tradesCount: 0,
+        winsCount: 0,
+        step: 0,
+        cumLoss: 0,
+        currentStake: roundedBase,
+        peakStake: roundedBase,
+      };
     } else if (runStatus === "standby") {
       setStartBalance(activeBalance ?? effectiveCurBal);
       setCumLoss(0);
-      setCurrentStake(Math.round(s * 100) / 100);
-      setPeakStake(Math.round(s * 100) / 100);
+      setCurrentStake(roundedBase);
+      setPeakStake(roundedBase);
+      runtimeRef.current = {
+        ...runtimeRef.current,
+        step: 0,
+        cumLoss: 0,
+        currentStake: roundedBase,
+        peakStake: roundedBase,
+      };
     }
 
     const latest = ticksHistory[ticksHistory.length - 1];
-    lastTickTsRef.current = latest?.ts ?? Date.now();
+    const anchorTs = latest?.ts ?? Date.now();
+    lastTickTsRef.current = anchorTs;
+    freshAfterTsRef.current = anchorTs;
+    setFreshAfterTs(anchorTs);
+    inFlightRef.current = false;
+    setInFlight(false);
     setRunStatus("running");
+    runStatusRef.current = "running";
     pushLog(
       activePattern
-        ? `Armed ${MODE_LABELS[tradeMode]} on ${market} — scanning for [${activePattern}]...`
+        ? `Armed ${MODE_LABELS[tradeMode]} on ${market} (${
+            patternMatchMode === "fresh" ? "Fresh Reset" : "Sliding Streak"
+          }) — scanning for [${activePattern}]...`
         : `Launched ${MODE_LABELS[tradeMode]} Instant runner on ${market} ($${s.toFixed(2)})`,
       "info"
     );
@@ -700,6 +840,9 @@ export function PatternVaultWorkspace() {
 
   function handleResetSession() {
     setRunStatus("standby");
+    runStatusRef.current = "standby";
+    inFlightRef.current = false;
+    setInFlight(false);
     setStartBalance(activeBalance ?? 10000);
     setSessionPnl(0);
     setLastReturn(0);
@@ -711,6 +854,19 @@ export function PatternVaultWorkspace() {
     setTradesCount(0);
     setSessionTrades([]);
     setConfigError(null);
+    const anchorTs = ticksHistory[ticksHistory.length - 1]?.ts ?? Date.now();
+    lastTickTsRef.current = anchorTs;
+    freshAfterTsRef.current = anchorTs;
+    setFreshAfterTs(anchorTs);
+    runtimeRef.current = {
+      sessionPnl: 0,
+      tradesCount: 0,
+      winsCount: 0,
+      step: 0,
+      cumLoss: 0,
+      currentStake: baseStake,
+      peakStake: baseStake,
+    };
     pushLog("Workbench reset to standby.", "info");
   }
 
@@ -861,8 +1017,19 @@ export function PatternVaultWorkspace() {
                       </span>
 
                       {activePattern ? (
-                        <span
-                          className="rounded-md px-2 py-0.5 font-mono-num text-[10.5px] font-extrabold"
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="rounded-md border px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold uppercase"
+                            style={{
+                              borderColor: "var(--ti-border-subtle)",
+                              backgroundColor: "var(--ti-bg-surface)",
+                              color: "var(--ti-text-muted)",
+                            }}
+                          >
+                            {patternMatchMode === "fresh" ? "Fresh Reset" : "Sliding"}
+                          </span>
+                          <span
+                            className="rounded-md px-2 py-0.5 font-mono-num text-[10.5px] font-extrabold"
                           style={{
                             backgroundColor: signalEval.matched
                               ? "var(--ti-profit-soft)"
@@ -872,10 +1039,11 @@ export function PatternVaultWorkspace() {
                               : "var(--ti-accent-primary)",
                           }}
                         >
-                          {signalEval.matched
-                            ? "TRIGGER MATCHED!"
-                            : `${signalEval.progress} / ${signalEval.targetLen} Locked`}
-                        </span>
+                            {signalEval.matched
+                              ? "TRIGGER MATCHED!"
+                              : `${signalEval.progress} / ${signalEval.targetLen} Locked`}
+                          </span>
+                        </div>
                       ) : (
                         <span className="font-mono-num text-[10.5px] font-bold text-[var(--ti-profit)]">
                           Fires Every 2.2s
@@ -1240,6 +1408,7 @@ export function PatternVaultWorkspace() {
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-[var(--ti-accent-primary)]" />
                       <h2 className="text-sm font-extrabold">Strategy &amp; Pattern Builder</h2>
+                      <HelpTipButton topic={BOT_HELP_TOPICS.patternFamilies} ariaLabel="Explain Strategy Families" />
                     </div>
                     {isLocked && (
                       <span
@@ -1556,6 +1725,79 @@ export function PatternVaultWorkspace() {
                     <p className="text-[10.5px] leading-snug text-[var(--ti-text-muted)]">
                       {activeMeta.hint}
                     </p>
+
+                    {activePattern && (
+                      <div
+                        className="border-t pt-2.5 space-y-1.5"
+                        style={{ borderColor: "var(--ti-border-subtle)" }}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          <span className="font-bold text-[var(--ti-text-secondary)]">
+                            Pattern Trigger Mode
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] text-[var(--ti-text-muted)]">
+                              {patternMatchMode === "fresh"
+                                ? "Starts 0/N fresh after each trade"
+                                : "Overlapping trailing ticks on streaks"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowPatternModeInfo(true)}
+                              title="How Fresh Reset vs Sliding Streak works"
+                              aria-label="Explain Pattern Trigger Modes"
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[var(--ti-text-secondary)] transition hover:border-[var(--ti-accent-primary)] hover:text-[var(--ti-accent-primary)] cursor-pointer"
+                              style={{
+                                borderColor: "var(--ti-border-strong)",
+                                backgroundColor: "var(--ti-bg-surface)",
+                              }}
+                            >
+                              <HelpCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div
+                          className="grid grid-cols-2 gap-1 rounded-xl border p-0.5 text-[11px] font-bold"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-surface)",
+                          }}
+                        >
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => setPatternMatchMode("fresh")}
+                            className="rounded-lg py-1.5 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                            style={
+                              patternMatchMode === "fresh"
+                                ? {
+                                    backgroundColor: "var(--ti-profit)",
+                                    color: "#ffffff",
+                                  }
+                                : { color: "var(--ti-text-secondary)" }
+                            }
+                          >
+                            Fresh Reset (Safe)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => setPatternMatchMode("sliding")}
+                            className="rounded-lg py-1.5 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                            style={
+                              patternMatchMode === "sliding"
+                                ? {
+                                    backgroundColor: "#FF5416",
+                                    color: "#ffffff",
+                                  }
+                                : { color: "var(--ti-text-secondary)" }
+                            }
+                          >
+                            Sliding Streak
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 text-xs">
@@ -1766,6 +2008,7 @@ export function PatternVaultWorkspace() {
                           type="button"
                           onClick={() => {
                             setRunStatus("paused");
+                            runStatusRef.current = "paused";
                             pushLog("Scanner paused.", "warn");
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border py-3 text-xs font-extrabold cursor-pointer"
@@ -1782,6 +2025,7 @@ export function PatternVaultWorkspace() {
                           type="button"
                           onClick={() => {
                             setRunStatus("stopped_manual");
+                            runStatusRef.current = "stopped_manual";
                             pushLog("Pattern engine stopped manually.", "warn");
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border py-3 text-xs font-extrabold cursor-pointer"
@@ -1801,8 +2045,12 @@ export function PatternVaultWorkspace() {
                           type="button"
                           onClick={() => {
                             const latest = ticksHistory[ticksHistory.length - 1];
-                            lastTickTsRef.current = latest?.ts ?? Date.now();
+                            const anchorTs = latest?.ts ?? Date.now();
+                            lastTickTsRef.current = anchorTs;
+                            freshAfterTsRef.current = anchorTs;
+                            setFreshAfterTs(anchorTs);
                             setRunStatus("running");
+                            runStatusRef.current = "running";
                             pushLog("Resumed scanning.", "info");
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-xs font-extrabold text-white cursor-pointer"
@@ -1815,6 +2063,7 @@ export function PatternVaultWorkspace() {
                           type="button"
                           onClick={() => {
                             setRunStatus("stopped_manual");
+                            runStatusRef.current = "stopped_manual";
                             pushLog("Pattern engine stopped.", "warn");
                           }}
                           className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border py-3 text-xs font-extrabold cursor-pointer"
@@ -1861,6 +2110,238 @@ export function PatternVaultWorkspace() {
             </div>
 
             <TradeJournalPanel botSlug="strategy-vault" botTitle="Strategy Vault" />
+
+            {showPatternModeInfo && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+                onClick={() => setShowPatternModeInfo(false)}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Pattern Trigger Modes Guide"
+              >
+                <div
+                  className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border p-5 space-y-4 shadow-2xl"
+                  style={{
+                    backgroundColor: "var(--ti-bg-surface)",
+                    borderColor: "var(--ti-border-strong)",
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div
+                    className="flex items-start justify-between gap-3 border-b pb-3"
+                    style={{ borderColor: "var(--ti-border-subtle)" }}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="flex h-8 w-8 items-center justify-center rounded-xl"
+                        style={{
+                          backgroundColor: "var(--ti-accent-glow)",
+                          color: "var(--ti-accent-primary)",
+                        }}
+                      >
+                        <HelpCircle className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-extrabold">
+                          Pattern Trigger Mode Guide
+                        </h3>
+                        <p className="text-[11px] text-[var(--ti-text-secondary)]">
+                          Compare how <strong>Fresh Reset</strong> vs{" "}
+                          <strong>Sliding Streak</strong> reacts on a long streak.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPatternModeInfo(false)}
+                      aria-label="Close guide"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border text-[var(--ti-text-secondary)] hover:border-[var(--ti-accent-primary)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div
+                    className="rounded-xl border p-3 space-y-2"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-[var(--ti-text-secondary)]">
+                        Example Stream (Pattern: <code className="font-mono-num text-[var(--ti-accent-primary)]">EEE</code> &rarr; Trade <strong>Digit ODD</strong> &middot; $1.00 Base, &times;2.06)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-black">
+                      {["E1", "E2", "E3", "E4", "E5", "E6"].map((tok) => (
+                        <span
+                          key={tok}
+                          className="rounded-lg border px-2 py-1"
+                          style={{
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-surface)",
+                            color: "var(--ti-text-primary)",
+                          }}
+                        >
+                          {tok}
+                        </span>
+                      ))}
+                      <span className="text-[var(--ti-text-muted)]">&rarr;</span>
+                      <span
+                        className="rounded-lg border px-2 py-1"
+                        style={{
+                          borderColor: "var(--ti-profit)",
+                          backgroundColor: "var(--ti-profit-soft)",
+                          color: "var(--ti-profit)",
+                        }}
+                      >
+                        O7
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div
+                      className="rounded-xl border p-3.5 space-y-2.5"
+                      style={{
+                        borderColor: "var(--ti-profit)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-xs font-extrabold"
+                          style={{ color: "var(--ti-profit)" }}
+                        >
+                          1. Fresh Reset (Safe)
+                        </span>
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[9.5px] font-extrabold uppercase"
+                          style={{
+                            backgroundColor: "var(--ti-profit-soft)",
+                            color: "var(--ti-profit)",
+                          }}
+                        >
+                          Recommended
+                        </span>
+                      </div>
+                      <ul className="space-y-1.5 font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
+                        <li>
+                          &bull; <strong>E1 E2 E3</strong> &rarr; Fire $1.00 &rarr; <strong>E4</strong>{" "}
+                          <span style={{ color: "var(--ti-danger)" }}>LOST (-$1.00)</span>
+                        </li>
+                        <li>
+                          &bull; Resets immediately to <strong>0 / 3</strong> after E4.
+                        </li>
+                        <li>
+                          &bull; <strong>E5 E6 O7</strong> has only 2 Es &rarr; <strong>Skips</strong> (no panic recovery inside same streak).
+                        </li>
+                        <li>
+                          &bull; Waits for a fresh <strong>EEE</strong> elsewhere &rarr; Fires{" "}
+                          <strong>$2.06</strong> &rarr; <span style={{ color: "var(--ti-profit)" }}>WON (+$1.96)</span>
+                        </li>
+                      </ul>
+                      <p className="border-t pt-2 text-[11px] leading-relaxed text-[var(--ti-text-muted)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                        <strong>Peak Stake: $2.06</strong> &middot; On a 10-Even streak, only 2 trades fire instead of 7, protecting your balance from Martingale blowups.
+                      </p>
+                    </div>
+
+                    <div
+                      className="rounded-xl border p-3.5 space-y-2.5"
+                      style={{
+                        borderColor: "#FF5416",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[var(--ti-accent-primary)]">
+                          2. Sliding Streak
+                        </span>
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[9.5px] font-extrabold uppercase"
+                          style={{
+                            backgroundColor: "var(--ti-accent-glow)",
+                            color: "var(--ti-accent-primary)",
+                          }}
+                        >
+                          Aggressive
+                        </span>
+                      </div>
+                      <ul className="space-y-1.5 font-mono-num text-[11px] text-[var(--ti-text-secondary)]">
+                        <li>
+                          &bull; <strong>E1 E2 E3</strong> &rarr; E4:{" "}
+                          <span style={{ color: "var(--ti-danger)" }}>LOST (-$1.00)</span>
+                        </li>
+                        <li>
+                          &bull; <strong>E2 E3 E4</strong> &rarr; E5:{" "}
+                          <span style={{ color: "var(--ti-danger)" }}>LOST (-$2.06)</span>
+                        </li>
+                        <li>
+                          &bull; <strong>E3 E4 E5</strong> &rarr; E6:{" "}
+                          <span style={{ color: "var(--ti-danger)" }}>LOST (-$4.23)</span>
+                        </li>
+                        <li>
+                          &bull; <strong>E4 E5 E6</strong> &rarr; O7: Stake <strong>$8.68</strong>{" "}
+                          <span style={{ color: "var(--ti-profit)" }}>WON (+$8.25)</span>
+                        </li>
+                      </ul>
+                      <p className="border-t pt-2 text-[11px] leading-relaxed text-[var(--ti-text-muted)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                        <strong>Peak Stake: $8.68</strong> &middot; Recovers faster the instant <strong>O7</strong> lands, but long 8–12 Even streaks escalate stake rapidly every tick.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    {!isLocked && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPatternMatchMode("fresh");
+                            setShowPatternModeInfo(false);
+                          }}
+                          className="rounded-xl px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer"
+                          style={{ backgroundColor: "var(--ti-profit)" }}
+                        >
+                          Use Fresh Reset (Safe)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPatternMatchMode("sliding");
+                            setShowPatternModeInfo(false);
+                          }}
+                          className="rounded-xl border px-3.5 py-2 text-xs font-extrabold cursor-pointer"
+                          style={{
+                            borderColor: "#FF5416",
+                            backgroundColor: "var(--ti-accent-glow)",
+                            color: "var(--ti-accent-primary)",
+                          }}
+                        >
+                          Use Sliding Streak
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowPatternModeInfo(false)}
+                      className="rounded-xl border px-4 py-2 text-xs font-bold text-[var(--ti-text-secondary)] cursor-pointer"
+                      style={{
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         );
       }}

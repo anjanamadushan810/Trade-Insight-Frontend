@@ -31,6 +31,8 @@ import { extractLastDigit } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 const DERIV_PUBLIC_WS_URL =
@@ -530,7 +532,6 @@ export function QuickDigitPadWorkspace() {
       }
 
       const factor = getContractProfitFactor(contractType, barrier);
-      const exactMult = getSuggestedMultiplier(factor);
       const customMult = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
       const useExact = strategy === "martingale" && (autoMatchMult || customMult >= suggestedMult - 0.05);
 
@@ -575,33 +576,51 @@ export function QuickDigitPadWorkspace() {
 
         const won = trade.status === "won";
         const nextPnl = Math.round((stakeStateRef.current.sessionPnl + trade.profit) * 100) / 100;
-        const nextCumLoss = won
+        let nextCumLoss = won
           ? 0
           : Math.round((stakeStateRef.current.cumLoss + stakeToUse) * 100) / 100;
 
         let nextStep = stakeStateRef.current.step;
+        let nextStake = baseStake;
         if (strategy === "fixed") {
           nextStep = 0;
+          nextCumLoss = 0;
         } else if (strategy === "martingale") {
-          nextStep = won ? 0 : Math.min(nextStep + 1, maxSteps);
-        } else {
-          nextStep = won ? Math.min(nextStep + 1, maxSteps) : 0;
-        }
-
-        let nextStake = baseStake;
-        if (nextStep > 0) {
-          if (strategy === "martingale" && useExact) {
-            // Pre-preview next stake for primary click mode; re-calibrated on next click for specific contract too
-            nextStake = computeNextCumulativeRecoveryStake(
-              baseStake,
-              nextCumLoss,
-              getContractProfitFactor(clickMode)
+          if (won) {
+            nextStep = 0;
+            nextCumLoss = 0;
+          } else if (nextStep + 1 > maxSteps) {
+            nextStep = 0;
+            nextCumLoss = 0;
+            nextStake = baseStake;
+            pushLog(
+              `Max Recovery Step (${maxSteps}) reached — stake reset safely to Base $${baseStake.toFixed(2)}.`,
+              "warn"
             );
           } else {
-            const multToApply = useExact ? exactMult : customMult;
+            nextStep += 1;
+            if (useExact) {
+              nextStake = computeNextCumulativeRecoveryStake(
+                baseStake,
+                nextCumLoss,
+                getContractProfitFactor(clickMode)
+              );
+            } else {
+              nextStake = Math.min(
+                MAX_DERIV_STAKE,
+                Math.round(stakeToUse * customMult * 100) / 100
+              );
+            }
+          }
+        } else {
+          if (!won || nextStep + 1 > maxSteps) {
+            nextStep = 0;
+            nextCumLoss = 0;
+          } else {
+            nextStep += 1;
             nextStake = Math.min(
               MAX_DERIV_STAKE,
-              Math.round(stakeToUse * multToApply * 100) / 100
+              Math.round(stakeToUse * customMult * 100) / 100
             );
           }
         }
@@ -782,6 +801,7 @@ export function QuickDigitPadWorkspace() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Keyboard className="h-5 w-5 text-[var(--ti-accent-primary)]" />
                     <h1 className="text-xl font-extrabold tracking-tight">Quick Digit Pad</h1>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.quickDigitPad} label="How it works" />
                     <span
                       className="rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
                       style={{
@@ -1445,9 +1465,15 @@ export function QuickDigitPadWorkspace() {
                 ) : (
                   <div className="space-y-3">
                     <div>
-                      <label className="mb-1 block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-                        Auto Sniper Target Strategy
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                          Auto Sniper Target Strategy
+                        </label>
+                        <HelpTipButton
+                          topic={BOT_HELP_TOPICS.quickDigitPad}
+                          ariaLabel="Explain Auto Sniper Target Strategy"
+                        />
+                      </div>
                         <div className="grid grid-cols-3 gap-2">
                           {(
                             [

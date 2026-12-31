@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Lock, ShieldAlert, Sparkles, TrendingUp } from "lucide-react";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import {
   computeMaxFeasibleSteps,
   computeRecoveryLadder,
@@ -168,9 +170,12 @@ export function SmartRecoveryControl({
 
         <div>
           <div className="mb-1 flex items-center justify-between gap-1">
-            <label className="text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
-              Max Recovery Steps
-            </label>
+            <span className="inline-flex items-center gap-1">
+              <label className="text-[10.5px] font-semibold text-[var(--ti-text-secondary)]">
+                Max Recovery Steps
+              </label>
+              <HelpTipButton topic={BOT_HELP_TOPICS.recoveryLadder} ariaLabel="Explain Recovery Ladder and Max Steps" />
+            </span>
             {isMartingale && (
               <button
                 type="button"

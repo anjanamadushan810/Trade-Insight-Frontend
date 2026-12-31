@@ -29,6 +29,8 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type TradeFamily = "rise_fall" | "digits";
@@ -439,6 +441,7 @@ export function MatrixGridWorkspace() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Grid3X3 className="h-5 w-5 text-[var(--ti-accent-primary)]" />
                   <h1 className="text-xl font-extrabold tracking-tight">Matrix Grid</h1>
+                  <HelpTipButton topic={BOT_HELP_TOPICS.matrixGrid} label="How it works" />
                   <span
                     className="rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
                     style={{
@@ -1144,6 +1147,10 @@ export function MatrixGridWorkspace() {
                         <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--ti-text-primary)]">
                           <RefreshCw className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
                           <span>Recovery</span>
+                          <HelpTipButton
+                            topic={BOT_HELP_TOPICS.matrixGrid}
+                            ariaLabel="Explain Matrix Grid cycle recovery"
+                          />
                         </div>
                         <p className="mt-0.5 text-[11px] leading-snug text-[var(--ti-text-secondary)]">
                           A lost market trades again at a stake that wins its loss back, until each one wins.

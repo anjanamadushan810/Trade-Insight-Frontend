@@ -34,6 +34,8 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type VolBase = "10" | "25" | "50" | "75" | "100";
@@ -669,6 +671,7 @@ export function GrowthEngineWorkspace() {
                   <div className="flex flex-wrap items-center gap-2">
                     <TrendingUp className="h-5 w-5 text-[var(--ti-accent-primary)]" />
                     <h1 className="text-xl font-extrabold tracking-tight">Growth Engine</h1>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.growthEngine} label="How it works" />
                     <span
                       className="rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
                       style={{
@@ -912,9 +915,15 @@ export function GrowthEngineWorkspace() {
 
                   {/* Growth Rate 1%-5% */}
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
-                      Growth Rate
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                        Growth Rate
+                      </label>
+                      <HelpTipButton
+                        topic={BOT_HELP_TOPICS.growthEngine}
+                        ariaLabel="Explain Growth Rate compounding"
+                      />
+                    </div>
                     <div className="grid grid-cols-5 gap-1.5">
                       {GROWTH_RATES.map((rate) => {
                         const active = growthRate === rate;

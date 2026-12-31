@@ -31,6 +31,8 @@ import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { SmartRecoveryControl } from "@/components/trading/SmartRecoveryControl";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
 type TwinStrategyTab = "straddle" | "custom";
@@ -430,38 +432,63 @@ export function TwinExecutionWorkspace() {
       const pairNetProfit = Math.round(res.total_profit * 100) / 100;
       const pairWon = pairNetProfit > 0;
       const nextPnl = Math.round((runtimeRef.current.sessionPnl + pairNetProfit) * 100) / 100;
-      const nextCumLoss = pairWon
+      let nextStep = runtimeRef.current.step;
+      let nextCumLoss = pairWon
         ? 0
         : Math.round((runtimeRef.current.cumPairLoss + Math.abs(pairNetProfit)) * 100) / 100;
+      let nextLegStake = baseLegStake;
+      let hitCapReset = false;
 
-      let nextStep = runtimeRef.current.step;
       if (recoveryStrategy === "fixed") {
         nextStep = 0;
+        nextCumLoss = 0;
       } else if (recoveryStrategy === "martingale") {
-        nextStep = pairWon ? 0 : Math.min(nextStep + 1, effectiveMaxSteps);
-      } else {
-        nextStep = pairWon ? Math.min(nextStep + 1, effectiveMaxSteps) : 0;
-      }
-
-      let nextLegStake = baseLegStake;
-      if (nextStep > 0) {
-        if (recoveryStrategy === "martingale" && useExactRecovery) {
-          const nextPairNeeded = computeNextCumulativeRecoveryStake(
-            basePairCost,
-            nextCumLoss,
-            netPairProfitFactor,
-            MAX_DERIV_STAKE * 2
-          );
-          nextLegStake = Math.min(
-            MAX_DERIV_STAKE,
-            Math.max(baseLegStake, Math.ceil((nextPairNeeded / 2) * 100) / 100)
-          );
+        if (pairWon) {
+          nextStep = 0;
+          nextCumLoss = 0;
+        } else if (nextStep + 1 > effectiveMaxSteps) {
+          nextStep = 0;
+          nextCumLoss = 0;
+          nextLegStake = baseLegStake;
+          hitCapReset = true;
         } else {
+          nextStep += 1;
+          if (useExactRecovery) {
+            const nextPairNeeded = computeNextCumulativeRecoveryStake(
+              basePairCost,
+              nextCumLoss,
+              netPairProfitFactor,
+              MAX_DERIV_STAKE * 2
+            );
+            nextLegStake = Math.min(
+              MAX_DERIV_STAKE,
+              Math.max(baseLegStake, Math.ceil((nextPairNeeded / 2) * 100) / 100)
+            );
+          } else {
+            nextLegStake = Math.min(
+              MAX_DERIV_STAKE,
+              Math.round(legStakeToUse * activeCustomMult * 100) / 100
+            );
+          }
+        }
+      } else {
+        if (!pairWon || nextStep + 1 > effectiveMaxSteps) {
+          nextStep = 0;
+          nextCumLoss = 0;
+        } else {
+          nextStep += 1;
           nextLegStake = Math.min(
             MAX_DERIV_STAKE,
             Math.round(legStakeToUse * activeCustomMult * 100) / 100
           );
         }
+      }
+      if (hitCapReset) {
+        addConsoleEntry({
+          level: "warn",
+          category: "trades",
+          message: `Twin Execution reached Max Recovery Steps (${effectiveMaxSteps}) — leg stake reset safely to $${baseLegStake.toFixed(2)}.`,
+        });
       }
 
       runtimeRef.current = {
@@ -823,6 +850,7 @@ export function TwinExecutionWorkspace() {
                     >
                       STRADDLE BREAKOUT ENGINE
                     </span>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.twinExecution} label="How it works" />
                   </div>
                   <p className="text-xs text-[var(--ti-text-secondary)]">
                     Dual-barrier CALL/PUT volatility compression straddle and synchronized twin-leg execution.
@@ -1329,6 +1357,10 @@ export function TwinExecutionWorkspace() {
                       <div className="flex items-center gap-2">
                         <TrendingUp className="h-4 w-4 text-[var(--ti-accent-primary)]" />
                         <h2 className="text-sm font-extrabold">Straddle Ticket &amp; Risk Guard</h2>
+                        <HelpTipButton
+                          topic={BOT_HELP_TOPICS.twinExecution}
+                          ariaLabel="Explain Straddle Ticket & Risk Guard"
+                        />
                       </div>
                       <button
                         type="button"

@@ -11,6 +11,8 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { BotAutoRunnerPanel, type DurationUnit } from "@/components/trading/BotAutoRunnerPanel";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
@@ -164,6 +166,7 @@ export function DigitPulseWorkspace() {
                   <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
                     ANALYZER + AUTO BOT
                   </span>
+                  <HelpTipButton topic={BOT_HELP_TOPICS.digitPulse} label="How it works" />
                 </div>
                 <p className="text-xs text-[var(--ti-text-secondary)]">
                   Real-time 0–9 last-digit distribution, automated Martingale/Fixed runner, and 1-click execution.
@@ -222,6 +225,7 @@ export function DigitPulseWorkspace() {
                   </button>
                 ))}
               </div>
+              <HelpTipButton topic={BOT_HELP_TOPICS.digitPulse} ariaLabel="Explain Tick Windows" />
             </div>
           </div>
 

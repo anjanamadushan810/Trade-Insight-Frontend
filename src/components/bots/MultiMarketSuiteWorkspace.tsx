@@ -24,6 +24,8 @@ import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { MatrixGridWorkspace } from "@/components/bots/MatrixGridWorkspace";
+import { HelpTipButton } from "@/components/trading/BotHelpModal";
+import { BOT_HELP_TOPICS } from "@/components/trading/botHelpTopics";
 import { SessionPnlHud } from "@/components/trading/SessionPnlHud";
 import { TradeJournalPanel } from "@/components/trading/TradeJournalPanel";
 
@@ -477,6 +479,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                   <div className="flex flex-wrap items-center gap-2">
                     <Icon className="h-5 w-5 text-[var(--ti-accent-primary)]" />
                     <h1 className="text-xl font-extrabold tracking-tight">{meta.title}</h1>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.multiStrike} label="How it works" />
                     <span
                       className="rounded-md border px-2 py-0.5 text-[10px] font-bold"
                       style={{
@@ -1064,6 +1067,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                           <div className="flex items-center gap-1.5 text-xs font-extrabold">
                             <RefreshCw className="h-3.5 w-3.5 text-[var(--ti-accent-primary)]" />
                             <span>Cycle Recovery</span>
+                            <HelpTipButton topic={BOT_HELP_TOPICS.multiStrike} ariaLabel="Explain Cycle Recovery" />
                           </div>
                           <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--ti-text-secondary)]">
                             Lost markets auto-retrade with exact break-even recovery stake until all
