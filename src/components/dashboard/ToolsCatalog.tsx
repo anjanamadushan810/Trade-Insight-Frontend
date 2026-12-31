@@ -67,13 +67,6 @@ const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
     hoverText: "group-hover:text-[#EC4899]",
     launchHover: "group-hover:bg-[#EC4899] group-hover:text-white group-hover:border-[#EC4899]",
   },
-  "cloud-pilot": {
-    iconBox: "bg-[#3B82F6]/14 text-[#3B82F6] border-[#3B82F6]/30",
-    topBar: "from-[#3B82F6] via-[#60A5FA] to-transparent",
-    glow: "rgba(59, 130, 246, 0.14)",
-    hoverText: "group-hover:text-[#3B82F6]",
-    launchHover: "group-hover:bg-[#3B82F6] group-hover:text-white group-hover:border-[#3B82F6]",
-  },
   "digit-pad": {
     iconBox: "bg-[#06B6D4]/14 text-[#0891B2] border-[#06B6D4]/30",
     topBar: "from-[#06B6D4] via-[#22D3EE] to-transparent",
@@ -95,13 +88,6 @@ const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
     hoverText: "group-hover:text-[#F97316]",
     launchHover: "group-hover:bg-[#F97316] group-hover:text-white group-hover:border-[#F97316]",
   },
-  "tick-radar": {
-    iconBox: "bg-[#14B8A6]/14 text-[#0D9488] border-[#14B8A6]/30",
-    topBar: "from-[#14B8A6] via-[#2DD4BF] to-transparent",
-    glow: "rgba(20, 184, 166, 0.14)",
-    hoverText: "group-hover:text-[#0D9488]",
-    launchHover: "group-hover:bg-[#0D9488] group-hover:text-white group-hover:border-[#0D9488]",
-  },
   "growth-engine": {
     iconBox: "bg-[#F59E0B]/14 text-[#D97706] border-[#F59E0B]/30",
     topBar: "from-[#F59E0B] via-[#FBBF24] to-transparent",
@@ -115,13 +101,6 @@ const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
     glow: "rgba(99, 102, 241, 0.14)",
     hoverText: "group-hover:text-[#6366F1]",
     launchHover: "group-hover:bg-[#6366F1] group-hover:text-white group-hover:border-[#6366F1]",
-  },
-  "digit-pulse-pro": {
-    iconBox: "bg-[#A855F7]/14 text-[#9333EA] border-[#A855F7]/30",
-    topBar: "from-[#A855F7] via-[#C084FC] to-transparent",
-    glow: "rgba(168, 85, 247, 0.14)",
-    hoverText: "group-hover:text-[#9333EA]",
-    launchHover: "group-hover:bg-[#9333EA] group-hover:text-white group-hover:border-[#9333EA]",
   },
   "precision-classic": {
     iconBox: "bg-[#22C55E]/14 text-[#16A34A] border-[#22C55E]/30",
@@ -187,6 +166,8 @@ const CATEGORIES = [
   { key: "accumulators", label: "Accumulators" },
 ];
 
+const REMOVED_BOT_SLUGS = new Set(["cloud-pilot", "tick-radar", "digit-pulse-pro"]);
+
 export function ToolsCatalog({
   tools,
   hideTitle = false,
@@ -198,9 +179,14 @@ export function ToolsCatalog({
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
+  const visibleTools = useMemo(
+    () => tools.filter((tool) => !REMOVED_BOT_SLUGS.has(tool.slug)),
+    [tools]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return tools.filter((tool) => {
+    return visibleTools.filter((tool) => {
       const catMatch = category === "all" || tool.category === category;
       const qMatch =
         !q ||
@@ -209,7 +195,7 @@ export function ToolsCatalog({
         tool.contract_type.toLowerCase().includes(q);
       return catMatch && qMatch;
     });
-  }, [tools, category, query]);
+  }, [visibleTools, category, query]);
 
   return (
     <section id="tools-catalog" className="scroll-mt-20 space-y-4">
@@ -225,7 +211,7 @@ export function ToolsCatalog({
                 Deriv Trading Bots &amp; Analysis Tools
               </h2>
               <span className="rounded-full bg-[#FF5416]/15 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-[#FF5416]">
-                {tools.length}
+                {visibleTools.length}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[var(--ti-text-secondary)]">

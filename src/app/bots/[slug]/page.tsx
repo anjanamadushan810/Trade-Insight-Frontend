@@ -2,13 +2,10 @@ import Link from "next/link";
 import { ArrowLeft, Layers } from "lucide-react";
 import { FALLBACK_BOOTSTRAP } from "@/lib/catalogFallback";
 import { DigitPulseWorkspace } from "@/components/bots/DigitPulseWorkspace";
-import { DigitPulseProWorkspace } from "@/components/bots/DigitPulseProWorkspace";
-import { TickRadarWorkspace } from "@/components/bots/TickRadarWorkspace";
 import { MultiMarketSuiteWorkspace } from "@/components/bots/MultiMarketSuiteWorkspace";
 import { TwinExecutionWorkspace } from "@/components/bots/TwinExecutionWorkspace";
 import { StrategyBotWorkspace } from "@/components/bots/StrategyBotWorkspace";
 import { GrowthEngineWorkspace } from "@/components/bots/GrowthEngineWorkspace";
-import { CloudPilotWorkspace } from "@/components/bots/CloudPilotWorkspace";
 import { QuickDigitPadWorkspace } from "@/components/bots/QuickDigitPadWorkspace";
 import { PrecisionStrikeWorkspace } from "@/components/bots/PrecisionStrikeWorkspace";
 
@@ -20,8 +17,6 @@ export default async function BotWorkspacePage({
   const { slug } = await params;
 
   if (slug === "digit-pulse") return <DigitPulseWorkspace />;
-  if (slug === "digit-pulse-pro") return <DigitPulseProWorkspace />;
-  if (slug === "tick-radar") return <TickRadarWorkspace />;
   if (slug === "multi-strike") return <MultiMarketSuiteWorkspace mode="multi-strike" />;
   if (slug === "matrix-grid") return <MultiMarketSuiteWorkspace mode="matrix-grid" />;
   if (slug === "digit-pad") return <QuickDigitPadWorkspace />;
@@ -30,7 +25,6 @@ export default async function BotWorkspacePage({
   if (slug === "precision-strike") return <PrecisionStrikeWorkspace />;
   if (slug === "precision-classic") return <StrategyBotWorkspace mode="precision-classic" />;
   if (slug === "growth-engine") return <GrowthEngineWorkspace />;
-  if (slug === "cloud-pilot") return <CloudPilotWorkspace />;
 
   const tool = FALLBACK_BOOTSTRAP.tools.find((t) => t.slug === slug);
 

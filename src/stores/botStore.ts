@@ -31,10 +31,7 @@ export interface TradeLogItem {
 export const BOT_DISPLAY_NAMES: Record<string, string> = {
   "ai-auto-trader": "AI Auto Trader",
   "digit-pulse": "Digit Pulse",
-  "digit-pulse-pro": "Digit Pulse Pro",
   "matrix-grid": "Matrix Grid",
-  "cloud-pilot": "Cloud Pilot",
-  "tick-radar": "Tick Radar",
   "growth-engine": "Growth Engine",
   "twin-execution": "Twin Execution",
   "multi-strike": "Multi-Market Strike",

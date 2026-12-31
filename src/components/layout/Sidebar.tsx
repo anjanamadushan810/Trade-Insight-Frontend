@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Activity,
   BookOpen,
   Bot,
   ChevronLeft,
   ChevronRight,
-  Cloud,
   Copy,
   Grid3X3,
   LayoutDashboard,
@@ -36,12 +34,10 @@ const PRIMARY_NAV = [
 const QUICK_BOTS = [
   { label: "Digit Pulse", href: "/bots/digit-pulse", icon: Radar },
   { label: "Matrix Grid", href: "/bots/matrix-grid", icon: Grid3X3 },
-  { label: "Cloud Pilot", href: "/bots/cloud-pilot", icon: Cloud },
   { label: "Growth Engine", href: "/bots/growth-engine", icon: TrendingUp },
 ];
 
 const SUPPORT_NAV = [
-  { label: "Tick Radar", href: "/bots/tick-radar", icon: Activity },
   { label: "Academy", href: "/guides", icon: BookOpen },
   { label: "Risk & Legal", href: "/legal/disclaimer", icon: ShieldCheck },
 ];

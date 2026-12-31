@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Trade Insight — Automated Deriv Trading & Quantitative Analytics",
   description:
-    "Institutional-grade automated trading terminal for Deriv: AI Auto Trader, live last-digit radar, multi-market bots, and server-side Cloud Pilot.",
+    "Institutional-grade automated trading terminal for Deriv: AI Auto Trader, live last-digit radar, multi-market bots, and automated execution engines.",
 };
 
 export default function RootLayout({

@@ -17,7 +17,7 @@ const LEGAL_COPY: Record<string, { title: string; paragraphs: string[] }> = {
     title: "Terms of Service",
     paragraphs: [
       "Trade Insight provides market analysis tools, automated bot execution interfaces, and strategy presets for Deriv accounts. You remain solely responsible for your account parameters, stake sizing, and risk limits.",
-      "Automated strategies, including Martingale recovery and Cloud Pilot execution, can incur rapid losses during unfavorable market streaks. Always validate new presets on a Demo account before enabling Real-account execution.",
+      "Automated strategies, including Martingale recovery and multi-stage bots, can incur rapid losses during unfavorable market streaks. Always validate new presets on a Demo account before enabling Real-account execution.",
     ],
   },
   disclaimer: {
