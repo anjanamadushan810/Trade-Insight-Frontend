@@ -208,6 +208,8 @@ export function TwinExecutionWorkspace() {
   const openModalRef = useRef<(() => void) | null>(null);
   const inFlightRef = useRef<boolean>(false);
   const lastAutoFireTsRef = useRef<number>(0);
+  const wasAutoRunningRef = useRef<boolean>(false);
+  const seqRef = useRef<number>(1);
   const runtimeRef = useRef<{
     sessionPnl: number;
     currentLegStake: number;
@@ -273,16 +275,39 @@ export function TwinExecutionWorkspace() {
   }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
-    if (runtimeRef.current.step === 0) {
+    if (wasAutoRunningRef.current && !autoRunning) {
+      setTpInput("10");
+      setSlInput("20");
+    }
+    wasAutoRunningRef.current = autoRunning;
+  }, [autoRunning]);
+
+  useEffect(() => {
+    if (runtimeRef.current.step === 0 || runtimeRef.current.cumPairLoss === 0) {
       runtimeRef.current.currentLegStake = baseLegStake;
       setCurrentLegStake(baseLegStake);
+    } else if (useExactRecovery) {
+      const nextPairNeeded = computeNextCumulativeRecoveryStake(
+        basePairCost,
+        runtimeRef.current.cumPairLoss,
+        netPairProfitFactor,
+        MAX_DERIV_STAKE * 2
+      );
+      const syncedLeg = Math.min(
+        MAX_DERIV_STAKE,
+        Math.max(baseLegStake, Math.ceil((nextPairNeeded / 2) * 100) / 100)
+      );
+      runtimeRef.current.currentLegStake = syncedLeg;
+      setCurrentLegStake(syncedLeg);
     }
-  }, [baseLegStake]);
+  }, [baseLegStake, basePairCost, useExactRecovery, netPairProfitFactor]);
 
   const pushLog = useCallback((text: string, tone: ActivityEntry["tone"] = "info") => {
+    seqRef.current += 1;
+    const nextId = seqRef.current;
     setActivityLogs((prev) => [
       {
-        id: Date.now() + Math.floor(Math.random() * 1000),
+        id: nextId,
         time: new Date().toLocaleTimeString([], { hour12: false }),
         text,
         tone,
@@ -367,6 +392,16 @@ export function TwinExecutionWorkspace() {
     if (!user) {
       setAutoRunning(false);
       openModalRef.current?.();
+      return;
+    }
+    const parsedLeg = Number(legStakeInput);
+    if (Number.isNaN(parsedLeg) || parsedLeg < 0.35 || parsedLeg > 2500) {
+      setAutoRunning(false);
+      pushLog("Stake / Leg must be between $0.35 and $2,500.", "warn");
+      return;
+    }
+    if (spot === null && telemetry.readyCount < 2) {
+      pushLog(`Waiting for live spot price on ${market} before straddle barrier calc...`, "info");
       return;
     }
     if (isReal && !confirmReal) {
@@ -515,9 +550,11 @@ export function TwinExecutionWorkspace() {
           ? `PUT (${lowerBarrierStr}) Breakout`
           : "Corridor Trap (Both Expired)";
 
+      seqRef.current += 1;
+      const pairRowId = seqRef.current;
       setSettledPairs((prev) => [
         {
-          id: Date.now() + Math.floor(Math.random() * 1000),
+          id: pairRowId,
           time: new Date().toLocaleTimeString([], { hour12: false }),
           market,
           summary: outcomeLabel,
@@ -564,6 +601,9 @@ export function TwinExecutionWorkspace() {
     isReal,
     confirmReal,
     haltReason,
+    legStakeInput,
+    spot,
+    telemetry.readyCount,
     telemetry.regime,
     telemetry.barrierOffset,
     profile,
@@ -609,6 +649,7 @@ export function TwinExecutionWorkspace() {
   }, [autoRunning]);
 
   async function fireCustomTwin(openConnectModal: () => void) {
+    if (busy || inFlightRef.current) return;
     if (!user) {
       openConnectModal();
       return;
@@ -619,21 +660,46 @@ export function TwinExecutionWorkspace() {
       pushLog("Both custom legs require stake >= $0.35.", "warn");
       return;
     }
+    for (const [label, leg] of [["Leg A", legA], ["Leg B", legB]] as const) {
+      const dur = Math.round(Number(leg.duration) || 1);
+      if (dur < 1 || dur > 10) {
+        pushLog(`${label}: Tick duration must be between 1 and 10 ticks.`, "warn");
+        return;
+      }
+      if (BARRIER_TYPES.has(leg.contract_type)) {
+        const b = Math.round(Number(leg.barrier));
+        if (Number.isNaN(b) || b < 0 || b > 9) {
+          pushLog(`${label}: Digit barrier must be between 0 and 9.`, "warn");
+          return;
+        }
+        if (leg.contract_type === "DIGITOVER" && b >= 9) {
+          pushLog(`${label}: Digit Over requires barrier 0–8.`, "warn");
+          return;
+        }
+        if (leg.contract_type === "DIGITUNDER" && b <= 0) {
+          pushLog(`${label}: Digit Under requires barrier 1–9.`, "warn");
+          return;
+        }
+      }
+    }
     if (isReal && !confirmReal) {
       pushLog("Confirm real-account execution checkbox first.", "warn");
       return;
     }
 
+    inFlightRef.current = true;
     setBusy(true);
     try {
       const res = await executeBatchTrades(
         [legA, legB].map((leg) => ({
           market: leg.market,
           contract_type: leg.contract_type,
-          stake: Number(leg.stake),
-          duration: Number(leg.duration) || 1,
+          stake: Math.round(Number(leg.stake) * 100) / 100,
+          duration: Math.max(1, Math.min(10, Math.round(Number(leg.duration) || 1))),
           duration_unit: "t",
-          barrier: BARRIER_TYPES.has(leg.contract_type) ? leg.barrier : undefined,
+          barrier: BARRIER_TYPES.has(leg.contract_type)
+            ? String(Math.round(Number(leg.barrier) || 0))
+            : undefined,
           confirm_real: isReal ? confirmReal : false,
           bot_slug: "twin-execution",
         })),
@@ -644,9 +710,11 @@ export function TwinExecutionWorkspace() {
       runtimeRef.current.sessionPnl = nextPnl;
       setSessionPnl(nextPnl);
 
+      seqRef.current += 1;
+      const customPairId = seqRef.current;
       setSettledPairs((prev) => [
         {
-          id: Date.now() + Math.floor(Math.random() * 1000),
+          id: customPairId,
           time: new Date().toLocaleTimeString([], { hour12: false }),
           market: `${legA.market}+${legB.market}`,
           summary: `Custom Pair (${res.wins}/2 Won)`,
@@ -674,6 +742,7 @@ export function TwinExecutionWorkspace() {
     } catch (err) {
       pushLog(err instanceof Error ? err.message : "Custom twin execution failed", "warn");
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }
@@ -781,11 +850,11 @@ export function TwinExecutionWorkspace() {
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] text-[var(--ti-text-secondary)]">Ticks</label>
+          <label className="mb-1 block text-[11px] text-[var(--ti-text-secondary)]">Ticks (1–10)</label>
           <input
             type="number"
             min="1"
-            max="15"
+            max="10"
             value={leg.duration}
             onChange={(e) => setLeg({ ...leg, duration: e.target.value })}
             className="font-mono-num w-full rounded-xl border px-3 py-2 font-bold outline-none"
@@ -1699,6 +1768,7 @@ export function TwinExecutionWorkspace() {
                         <input
                           type="checkbox"
                           checked={confirmReal}
+                          disabled={autoRunning}
                           onChange={(e) => setConfirmReal(e.target.checked)}
                           className="mt-0.5 accent-[#FF5416]"
                         />
@@ -1729,12 +1799,35 @@ export function TwinExecutionWorkspace() {
                       <button
                         type="button"
                         onClick={() => {
+                          if (autoRunning) {
+                            setAutoRunning(false);
+                            return;
+                          }
                           if (!user) {
                             openConnectModal();
                             return;
                           }
-                          if (haltReason) return;
-                          setAutoRunning((prev) => !prev);
+                          if (haltReason) {
+                            pushLog(`Engine halted (${haltReason}). Reset session first.`, "warn");
+                            return;
+                          }
+                          const parsedLeg = Number(legStakeInput);
+                          const parsedTp = Number(tpInput);
+                          const parsedSl = Number(slInput);
+                          if (Number.isNaN(parsedLeg) || parsedLeg < 0.35 || parsedLeg > 2500) {
+                            pushLog("Stake / Leg must be between $0.35 and $2,500.", "warn");
+                            return;
+                          }
+                          if (Number.isNaN(parsedTp) || parsedTp < 0.5 || Number.isNaN(parsedSl) || parsedSl < 0.5) {
+                            pushLog("Target Profit and Stop Loss must be at least $0.50.", "warn");
+                            return;
+                          }
+                          if (isReal && !confirmReal) {
+                            pushLog("Confirm real-account execution checkbox first.", "warn");
+                            return;
+                          }
+                          lastAutoFireTsRef.current = 0;
+                          setAutoRunning(true);
                         }}
                         className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-3 text-xs font-extrabold transition cursor-pointer ${
                           autoRunning
