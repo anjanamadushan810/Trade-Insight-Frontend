@@ -161,6 +161,8 @@ export function QuickDigitPadWorkspace() {
 
   const openModalRef = useRef<(() => void) | null>(null);
   const inFlightRef = useRef<boolean>(false);
+  const wasAutoSnipingRef = useRef<boolean>(false);
+  const logSeqRef = useRef<number>(1);
   const stakeStateRef = useRef<{
     currentStake: number;
     cumLoss: number;
@@ -214,18 +216,37 @@ export function QuickDigitPadWorkspace() {
     }
   }, [autoMatchMult, suggestedMult]);
 
-  // Reset active currentStake cleanly when user changes base stake while not mid-recovery
   useEffect(() => {
-    if (stakeStateRef.current.step === 0) {
+    if (wasAutoSnipingRef.current && !autoSniping) {
+      setTpInput("25");
+      setSlInput("25");
+    }
+    wasAutoSnipingRef.current = autoSniping;
+  }, [autoSniping]);
+
+  // Keep active currentStake synced when baseStake or contract changes cleanly
+  useEffect(() => {
+    if (stakeStateRef.current.step === 0 || stakeStateRef.current.cumLoss === 0) {
       stakeStateRef.current.currentStake = baseStake;
       setCurrentStake(baseStake);
+    } else if (activeUseExact) {
+      const synced = computeNextCumulativeRecoveryStake(
+        baseStake,
+        stakeStateRef.current.cumLoss,
+        profitFactor,
+        MAX_DERIV_STAKE
+      );
+      stakeStateRef.current.currentStake = synced;
+      setCurrentStake(synced);
     }
-  }, [baseStake]);
+  }, [baseStake, activeUseExact, profitFactor]);
 
   const pushLog = useCallback((text: string, tone: PadActivityEntry["tone"] = "info") => {
+    logSeqRef.current += 1;
+    const nextId = logSeqRef.current;
     setActivityLogs((prev) => [
       {
-        id: Date.now() + Math.floor(Math.random() * 1000),
+        id: nextId,
         time: new Date().toLocaleTimeString([], { hour12: false }),
         text,
         tone,
@@ -520,6 +541,12 @@ export function QuickDigitPadWorkspace() {
         openModalRef.current?.();
         return;
       }
+      const parsedStakeInput = Number(stakeInput);
+      if (Number.isNaN(parsedStakeInput) || parsedStakeInput < 0.35) {
+        setAutoSniping(false);
+        pushLog("Base Stake must be at least $0.35.", "warn");
+        return;
+      }
       if (isReal && !confirmReal) {
         setAutoSniping(false);
         pushLog("Confirm real-account execution checkbox in Risk Guard first.", "warn");
@@ -532,8 +559,10 @@ export function QuickDigitPadWorkspace() {
       }
 
       const factor = getContractProfitFactor(contractType, barrier);
-      const customMult = Math.max(1.0, Math.min(50, Number(multInput) || suggestedMult));
-      const useExact = strategy === "martingale" && (autoMatchMult || customMult >= suggestedMult - 0.05);
+      const tileSuggestedMult = getSuggestedMultiplier(factor);
+      const customMult = Math.max(1.0, Math.min(50, Number(multInput) || tileSuggestedMult));
+      const useExact =
+        strategy === "martingale" && (autoMatchMult || customMult >= tileSuggestedMult - 0.05);
 
       let stakeToUse = stakeStateRef.current.currentStake;
       if (strategy === "martingale" && stakeStateRef.current.cumLoss > 0 && useExact) {
@@ -603,7 +632,8 @@ export function QuickDigitPadWorkspace() {
               nextStake = computeNextCumulativeRecoveryStake(
                 baseStake,
                 nextCumLoss,
-                getContractProfitFactor(clickMode)
+                factor,
+                MAX_DERIV_STAKE
               );
             } else {
               nextStake = Math.min(
@@ -689,14 +719,13 @@ export function QuickDigitPadWorkspace() {
       isReal,
       confirmReal,
       haltReason,
+      stakeInput,
       multInput,
-      suggestedMult,
       strategy,
       autoMatchMult,
       baseStake,
       durationTicks,
       maxSteps,
-      clickMode,
       targetProfit,
       stopLoss,
       pushLog,
@@ -712,8 +741,8 @@ export function QuickDigitPadWorkspace() {
       autoTargetMode === "PARITY"
         ? topRadarPicks.find(
           (p) => p.contractType === "DIGITEVEN" || p.contractType === "DIGITODD"
-        ) ?? topRadarPicks[0]
-        : topRadarPicks.find((p) => p.contractType === autoTargetMode) ?? topRadarPicks[0];
+        )
+        : topRadarPicks.find((p) => p.contractType === autoTargetMode);
     if (!pick) return;
     void executeTileTrade(
       pick.symbol,
@@ -853,8 +882,12 @@ export function QuickDigitPadWorkspace() {
                     <button
                       key={g.id}
                       type="button"
-                      onClick={() => setMarketGroup(g.id)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${marketGroup === g.id
+                      disabled={autoSniping}
+                      onClick={() => {
+                        setArmedTile(null);
+                        setMarketGroup(g.id);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${marketGroup === g.id
                         ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
                         : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
                         }`}
@@ -927,16 +960,17 @@ export function QuickDigitPadWorkspace() {
                     <button
                       key={pick.id}
                       type="button"
+                      disabled={Boolean(executingKey) || autoSniping}
                       onClick={() =>
-                        void executeTileTrade(
-                          pick.symbol,
-                          pick.shortName,
-                          pick.contractType,
-                          pick.barrier,
-                          pick.metricText
-                        )
+                        handleMatrixCellClick({
+                          symbol: pick.symbol,
+                          shortName: pick.shortName,
+                          contractType: pick.contractType,
+                          barrier: pick.barrier,
+                          metricText: pick.metricText,
+                        })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition hover:-translate-y-0.5 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold transition hover:-translate-y-0.5 disabled:opacity-50 cursor-pointer"
                       style={{
                         borderColor:
                           pick.tone === "emerald"
@@ -1648,8 +1682,9 @@ export function QuickDigitPadWorkspace() {
                         <button
                           key={d}
                           type="button"
+                          disabled={autoSniping}
                           onClick={() => setDurationTicks(d)}
-                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer ${durationTicks === d
+                          className={`rounded-lg py-1 font-mono-num text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${durationTicks === d
                             ? "bg-[var(--ti-bg-surface)] text-[var(--ti-text-primary)] shadow-sm"
                             : "text-[var(--ti-text-muted)]"
                             }`}
@@ -1761,6 +1796,7 @@ export function QuickDigitPadWorkspace() {
                     <input
                       type="checkbox"
                       checked={confirmReal}
+                      disabled={autoSniping}
                       onChange={(e) => setConfirmReal(e.target.checked)}
                       className="mt-0.5 accent-[#FF5416]"
                     />
@@ -1838,12 +1874,34 @@ export function QuickDigitPadWorkspace() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (autoSniping) {
+                        setAutoSniping(false);
+                        return;
+                      }
                       if (!user) {
                         openConnectModal();
                         return;
                       }
-                      if (haltReason) return;
-                      setAutoSniping((prev) => !prev);
+                      if (haltReason) {
+                        pushLog(`Session halted (${haltReason}). Reset Session first.`, "warn");
+                        return;
+                      }
+                      const parsedStake = Number(stakeInput);
+                      const parsedTp = Number(tpInput);
+                      const parsedSl = Number(slInput);
+                      if (Number.isNaN(parsedStake) || parsedStake < 0.35) {
+                        pushLog("Base Stake must be at least $0.35.", "warn");
+                        return;
+                      }
+                      if (Number.isNaN(parsedTp) || parsedTp < 0.5 || Number.isNaN(parsedSl) || parsedSl < 0.35) {
+                        pushLog("Target Profit must be >= $0.50 and Stop Loss >= $0.35.", "warn");
+                        return;
+                      }
+                      if (isReal && !confirmReal) {
+                        pushLog("Confirm real-account execution checkbox in Risk Guard first.", "warn");
+                        return;
+                      }
+                      setAutoSniping(true);
                     }}
                     className={`inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition cursor-pointer ${autoSniping
                       ? "border border-[var(--ti-danger)] bg-[var(--ti-danger-soft)] text-[var(--ti-danger)]"
