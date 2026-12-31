@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Crosshair, ShieldCheck, Target } from "lucide-react";
+import { publicMarketSocket } from "@/services/publicMarketSocket";
 import { type ContractKind } from "@/services/botApi";
 import { useAuthStore } from "@/stores/authStore";
 import { IDLE_BOT_LIVE, useBotStore } from "@/stores/botStore";
@@ -91,6 +92,10 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
 
   const [selectedPreset, setSelectedPreset] = useState<StrategyPreset>(initialPreset);
   const [market, setMarket] = useState(globalSymbol || "1HZ100V");
+  const [barrier, setBarrier] = useState<number>(
+    initialPreset.barrier !== undefined ? Number(initialPreset.barrier) : 4
+  );
+  const isActive = ["running", "analyzing", "open_trade", "paused"].includes(live.status);
 
   return (
     <WorkspaceShell>
@@ -131,7 +136,20 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
             {/* Strategy Presets Grid */}
             <div className="space-y-3 xl:col-span-7">
-              <h2 className="text-sm font-extrabold">Strategy Profiles</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold">Strategy Profiles</h2>
+                {isActive && (
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                    style={{
+                      backgroundColor: "var(--ti-warning-soft)",
+                      color: "var(--ti-warning)",
+                    }}
+                  >
+                    Locked While Running
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {VAULT_STRATEGIES.map((p) => {
                   const active = selectedPreset.id === p.id;
@@ -139,8 +157,12 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setSelectedPreset(p)}
-                      className={`flex flex-col justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
+                      disabled={isActive}
+                      onClick={() => {
+                        setSelectedPreset(p);
+                        setBarrier(p.barrier !== undefined ? Number(p.barrier) : 4);
+                      }}
+                      className={`flex flex-col justify-between gap-2 rounded-2xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
                         active
                           ? "border-[#FF5416] bg-[#FF5416]/10"
                           : "hover:border-[#FF5416]/40"
@@ -192,14 +214,18 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
                 botSlug={mode}
                 botTitle={info.title}
                 market={market}
-                onMarketChange={setMarket}
+                onMarketChange={(nextMkt) => {
+                  setMarket(nextMkt);
+                  publicMarketSocket.changeSymbol(nextMkt);
+                }}
                 showMarketPicker
                 defaultContract={selectedPreset.contract}
                 defaultStrategy={selectedPreset.strategy}
                 defaultDuration={selectedPreset.duration}
                 defaultMultiplier={selectedPreset.multiplier}
                 defaultMaxSteps={selectedPreset.maxSteps}
-                barrier={selectedPreset.barrier !== undefined ? Number(selectedPreset.barrier) : 4}
+                barrier={barrier}
+                onBarrierChange={setBarrier}
                 onOpenConnectModal={openConnectModal}
               />
             </div>

@@ -108,7 +108,7 @@ export function BotAutoRunnerPanel({
   const [multiplier, setMultiplier] = useState<string>(String(defaultMultiplier));
   const [maxSteps, setMaxSteps] = useState<string>(String(defaultMaxSteps));
   const [confirmReal, setConfirmReal] = useState(false);
-  const [autoMatchMult, setAutoMatchMult] = useState(true);
+  const [autoMatchMult, setAutoMatchMult] = useState(defaultStrategy === "martingale");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wasActiveRef = useRef(false);
@@ -651,6 +651,7 @@ export function BotAutoRunnerPanel({
           <input
             type="checkbox"
             checked={confirmReal}
+            disabled={isActive}
             onChange={(e) => setConfirmReal(e.target.checked)}
             className="mt-0.5 accent-[#FF5416]"
           />
