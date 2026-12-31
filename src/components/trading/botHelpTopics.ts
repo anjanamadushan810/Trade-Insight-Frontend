@@ -72,35 +72,115 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   digitPulse: {
-    title: "Digit Pulse — Frequency & Streak Scanner",
-    subtitle: "Use rolling 0–9 digit heatmaps to spot temporary under-represented or hot digits.",
-    exampleTitle: "Example: 100-Tick Window on Volatility 100 (1s)",
+    title: "Digit Pulse — Complete Beginner Guide",
+    subtitle: "Think of Digit Pulse like an X-ray scanner for the last digit (0–9) of every live price tick — plus an Auto Bot and 1-Click Pad.",
+    simpleAnalogy:
+      "Imagine watching a digital scoreboard where prices jump every 1 second (like 2619.83 → 2620.17 → 2619.94). Look ONLY at the very last number on the right (3, 7, 4). Digit Pulse collects the last 25 to 1,000 ticks, draws 10 bars for digits 0–9, shows you in Green which number came out the MOST (Hot 🔥) and in Red which number came out the LEAST (Cold ❄️), and lets you trade with 1 click OR turn on Auto Bot!",
+    visualKey: "digit-pulse",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Pick a Market & Tick Window (Zone ①)",
+        detail:
+          "Choose a market from the dropdown (e.g. Volatility 100 (1s) moves every 1 second). Then click 25, 50, 100, 500, or 1000 — this tells Digit Pulse how many recent ticks to look back at (100 is great for most traders).",
+      },
+      {
+        step: "STEP 2",
+        title: "Read the Hot & Cold Bars (Zone ② & ③)",
+        detail:
+          "In a normal 100 ticks, each digit 0–9 appears around 10% of the time. Green Bar = Hot digit (coming often, e.g. 16%). Red Bar = Cold digit (rarely appearing right now, e.g. 4%). Check the Even/Odd and Over/Under bars below to see which side is stronger.",
+      },
+      {
+        step: "STEP 3",
+        title: "Pick Your Target Digit (0–9)",
+        detail:
+          "Click any 0–9 box under the bars (or type it into Target Digit). Example: if Digit 7 is Cold (Red, 4%), clicking 7 sets Target Digit = 7 for both Over/Under and Differs/Matches.",
+      },
+      {
+        step: "STEP 4",
+        title: "Trade Manually (Instant Click) OR Run Auto Bot (Zone ④)",
+        detail:
+          "Want to click yourself? Pick Instant Click, enter Stake ($1.00) and Ticks (1–10t), and click Over, Under, Even, Odd, Differs, or Matches. Want hands-free? Stay on Auto Bot, set Target Profit, Stop Loss, and On-Loss Recovery, then press Run Digit Pulse Bot!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Differs X (e.g. Differs 7)",
+        badge: "90% Win · +9.6%",
+        meaning:
+          "You WIN if the next digit is ANY number EXCEPT 7 (0, 1, 2, 3, 4, 5, 6, 8, or 9 all win!). You ONLY lose if 7 lands.",
+        example: "$1.00 Stake -> Wins +$0.10 profit (only 7 loses!).",
+      },
+      {
+        term: "Matches X (e.g. Matches 3)",
+        badge: "10% Win · +800%",
+        meaning:
+          "The opposite of Differs: you ONLY win if the exact digit 3 lands! Hard to hit, so payout is massive (~8× your stake).",
+        example: "$1.00 Stake -> Wins +$8.00 profit if 3 lands.",
+      },
+      {
+        term: "Over X / Under X",
+        badge: "Digits Higher/Lower",
+        meaning:
+          "Over 2 wins if the digit is BIGGER than 2 (3,4,5,6,7,8,9 = 70% chance!). Under 7 wins if the digit is SMALLER than 7 (0,1,2,3,4,5,6 = 70% chance!). Note: Over 9 & Under 0 are disabled because no digit is >9 or <0.",
+        example: "Over 2 with $1.00 -> Wins +$0.40 on digits 3–9.",
+      },
+      {
+        term: "Even / Odd",
+        badge: "50% Win · +95%",
+        meaning:
+          "Even wins on 0, 2, 4, 6, 8. Odd wins on 1, 3, 5, 7, 9. Almost doubles your money on every win!",
+        example: "$1.00 Stake -> Wins +$0.95 profit.",
+      },
+      {
+        term: "Tick Windows (25 – 1000)",
+        badge: "Scanner Memory",
+        meaning:
+          "25 or 50 Ticks reacts super fast to sudden streaks. 100 Ticks is balanced. 500 or 1000 Ticks shows the big long-term average around 10%.",
+        example: "Use 50–100 Ticks for quick Differs/Over trades.",
+      },
+      {
+        term: "Auto Bot vs Instant Click",
+        badge: "2 Modes",
+        meaning:
+          "Instant Click fires 1 trade whenever YOU press a button (Ticks only: 1–10t). Auto Bot runs automatically trade-after-trade on the server until Target Profit, Stop Loss, or you press Stop Bot (supports Rise/Fall in Seconds/Minutes too!).",
+        example: "TP $10 / SL $10 resets back to $10 safely when stopped.",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: $1.00 Base · Differs 7 (+9.6%) · What Happens on Win vs Loss",
     exampleStream: [
-      { label: "Digit 7 at 4.0% (Coldest)", tone: "profit" },
-      { label: "Digit 3 at 16.0% (Hottest)", tone: "danger" },
-      { label: "Over 2 Share: 74%", tone: "accent" },
+      { label: "Pick Cold Digit 7 (4%)", tone: "accent" },
+      { label: "Trade #1: $1.00 -> Digit 4 lands -> WIN +$0.10!", tone: "profit" },
+      { label: "Trade #2: $1.00 -> Digit 7 lands -> LOST -$1.00", tone: "danger" },
+      { label: "Auto Recovery (×11.42): $11.42 -> Digit 2 -> WIN +$1.10!", tone: "profit" },
+      { label: "Loss Recovered + Net +$0.20 Profit!", tone: "accent" },
     ],
     cards: [
       {
-        title: "100 / 500 / 1000 Tick Windows",
-        badge: "Radar",
+        title: "Why Traders Watch Cold vs Hot Digits",
+        badge: "Strategy Tip",
         tone: "profit",
         bullets: [
-          "10–50 Ticks reacts fast to micro-streaks; 500–1000 Ticks shows macro balance around 10%.",
-          "Coldest Digit (green) pairs naturally with Digit Differs (~90% avoid probability).",
-          "Over/Under bar helps pick Over 1 (80%) or Under 8 (80%) when one half dominates.",
+          "If a digit is Cold (Red, e.g. 2%–5%), some traders play Differs on it expecting it to stay rare, while others play Matches/Over expecting a rebound toward 10%.",
+          "If Even hits 60%+ in the bottom bar or you see '5x EVEN', you can quickly see momentum without doing mental math.",
         ],
       },
       {
-        title: "One-Click + Auto Runner",
-        badge: "Dual Mode",
+        title: "Session P/L, All-Time HUD & Trade Journal",
+        badge: "Tracking",
         tone: "accent",
         bullets: [
-          "Test manually with 1-click Pad buttons, or arm the Automated Runner with TP/SL & Smart Recovery.",
-          "All trades are tracked independently under Digit Pulse in the Journal.",
+          "Top right HUD tracks both your current Session P/L and your lifetime All-Time Digit Pulse profit.",
+          "Bottom Trade Journal records every trade under 'Digit Pulse Only' so it never mixes with your other bots unless you click 'All Bots'.",
         ],
       },
     ],
+    safetyRules: [
+      "Always practice in Demo / Sandbox mode first before switching to a Real Deriv account.",
+      "Differs (+9.6%) needs a big ~×11.42 jump to recover 1 loss ($1 -> $11.42 -> $142 -> $1,765!). Start with small stakes ($0.35–$1.00) and keep Max Recovery Steps at 2–4.",
+      "Never risk money without setting a Stop Loss you are comfortable losing in a single session.",
+    ],
+    tip: "Beginners: start with Demo account, pick 100 Ticks, click a low-percentage digit, and test 'Over 2' or 'Differs' with $0.35–$1.00 first!",
   },
 
   multiStrike: {
