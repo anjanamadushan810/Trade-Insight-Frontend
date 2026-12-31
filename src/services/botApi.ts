@@ -68,6 +68,8 @@ export interface InstantTradePayload {
   duration_unit?: "t" | "s" | "m";
   barrier?: string;
   growth_rate?: number;
+  accu_target_profit?: number;
+  accu_target_ticks?: number;
   confirm_real: boolean;
   bot_slug?: string;
   sim_win_prob?: number;

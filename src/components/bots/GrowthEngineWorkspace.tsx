@@ -155,12 +155,15 @@ export function GrowthEngineWorkspace() {
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   const inFlightRef = useRef(false);
+  const wasAutoRunningRef = useRef(false);
+  const logSeqRef = useRef(1);
   const autoStateRef = useRef({
     running: false,
     currentStake: 1,
     cumLoss: 0,
     consecLosses: 0,
     sessionPnl: 0,
+    autoRunPnl: 0,
   });
   const lastProcessedTickTsRef = useRef<number>(0);
   const executeRef = useRef<((isAuto: boolean) => Promise<void>) | null>(null);
@@ -209,6 +212,21 @@ export function GrowthEngineWorkspace() {
       setMultInput(recommendedMult.toFixed(2));
     }
   }, [autoMatchMult, recommendedMult]);
+
+  useEffect(() => {
+    if (wasAutoRunningRef.current && !autoRunning) {
+      setSessionTpInput("5");
+      setSessionSlInput("20");
+    }
+    wasAutoRunningRef.current = autoRunning;
+  }, [autoRunning]);
+
+  useEffect(() => {
+    if (autoStateRef.current.consecLosses === 0 && !autoStateRef.current.running) {
+      autoStateRef.current.currentStake = baseStake;
+      setNextAutoStake(baseStake);
+    }
+  }, [baseStake]);
 
   const activeRecoveryMult = Math.max(1.0, Math.min(50, Number(multInput) || recommendedMult));
   const useExactCumulative = autoMatchMult || activeRecoveryMult >= recommendedMult - 0.05;
@@ -404,9 +422,11 @@ export function GrowthEngineWorkspace() {
   }, [ticksHistory, growthRate, ticksNeeded]);
 
   function pushLog(text: string, tone: ActivityLogRow["tone"] = "info") {
+    logSeqRef.current += 1;
+    const nextId = logSeqRef.current;
     setActivityLogs((prev) => [
       {
-        id: Date.now() + Math.floor(Math.random() * 1000),
+        id: nextId,
         time: new Date().toLocaleTimeString([], { hour12: false }),
         text,
         tone,
@@ -433,6 +453,20 @@ export function GrowthEngineWorkspace() {
       connectModalRef.current?.();
       return;
     }
+    const parsedStake = Number(stakeInput);
+    const parsedPerTradeTp = Number(tpPerTradeInput);
+    if (Number.isNaN(parsedStake) || parsedStake < 0.35 || parsedStake > MAX_DERIV_STAKE) {
+      setAutoRunning(false);
+      autoStateRef.current.running = false;
+      setStatusBanner("Stake must be between $0.35 and $5,000.");
+      return;
+    }
+    if (Number.isNaN(parsedPerTradeTp) || parsedPerTradeTp < 0.01) {
+      setAutoRunning(false);
+      autoStateRef.current.running = false;
+      setStatusBanner("Take Profit per trade must be at least $0.01.");
+      return;
+    }
     if (isReal && !confirmReal) {
       setAutoRunning(false);
       autoStateRef.current.running = false;
@@ -443,7 +477,11 @@ export function GrowthEngineWorkspace() {
     const stakeToUse = isAuto
       ? Math.min(MAX_DERIV_STAKE, Math.max(0.35, autoStateRef.current.currentStake))
       : baseStake;
-    const expectedFactor = Math.max(0.03, Math.round(((targetPayout - baseStake) / baseStake) * 1000) / 1000);
+    const expectedFactor = Math.max(0.03, Math.round(exactProfitFactor * 1000) / 1000);
+    const targetProfitForLeg = Math.max(
+      0.01,
+      Math.round(stakeToUse * expectedFactor * 100) / 100
+    );
     const expectedWinProb = Math.min(0.98, Math.max(0.05, analytics.winChancePct / 100));
 
     inFlightRef.current = true;
@@ -455,6 +493,8 @@ export function GrowthEngineWorkspace() {
         contract_type: "ACCU",
         stake: stakeToUse,
         growth_rate: growthRate,
+        accu_target_profit: targetProfitForLeg,
+        accu_target_ticks: ticksNeeded,
         confirm_real: isReal ? confirmReal : false,
         bot_slug: "growth-engine",
         sim_win_prob: expectedWinProb,
@@ -464,6 +504,10 @@ export function GrowthEngineWorkspace() {
       const won = trade.status === "won";
       const nextPnl = Math.round((autoStateRef.current.sessionPnl + trade.profit) * 100) / 100;
       autoStateRef.current.sessionPnl = nextPnl;
+      if (isAuto) {
+        autoStateRef.current.autoRunPnl =
+          Math.round((autoStateRef.current.autoRunPnl + trade.profit) * 100) / 100;
+      }
       setSessionPnl(nextPnl);
 
       if (won) {
@@ -527,19 +571,23 @@ export function GrowthEngineWorkspace() {
       );
 
       if (isAuto && autoStateRef.current.running) {
-        if (nextPnl >= sessionTp) {
+        const autoPnl = autoStateRef.current.autoRunPnl;
+        if (autoPnl >= sessionTp) {
           setAutoRunning(false);
           autoStateRef.current.running = false;
           pushLog(`Auto Bot stopped: Target Profit (+$${sessionTp.toFixed(2)}) reached.`, "win");
-        } else if (nextPnl <= -sessionSl) {
+        } else if (autoPnl <= -sessionSl) {
           setAutoRunning(false);
           autoStateRef.current.running = false;
           pushLog(`Auto Bot stopped: Stop Loss (-$${sessionSl.toFixed(2)}) triggered.`, "warn");
         } else if (lossAction === "recovery" && autoStateRef.current.consecLosses >= safeMaxSteps) {
           setAutoRunning(false);
           autoStateRef.current.running = false;
+          autoStateRef.current.cumLoss = 0;
+          autoStateRef.current.currentStake = baseStake;
+          setNextAutoStake(baseStake);
           pushLog(
-            `Auto Bot stopped safely after ${safeMaxSteps} recovery step(s).`,
+            `Auto Bot stopped safely after ${safeMaxSteps} recovery step(s) — stake reset to $${baseStake.toFixed(2)}.`,
             "warn"
           );
         }
@@ -587,6 +635,33 @@ export function GrowthEngineWorkspace() {
       openConnectModal();
       return;
     }
+    const parsedStake = Number(stakeInput);
+    const parsedPerTradeTp = Number(tpPerTradeInput);
+    const parsedSessionTp = Number(sessionTpInput);
+    const parsedSessionSl = Number(sessionSlInput);
+    if (Number.isNaN(parsedStake) || parsedStake < 0.35 || parsedStake > MAX_DERIV_STAKE) {
+      setStatusBanner("Base Stake must be between $0.35 and $5,000.");
+      return;
+    }
+    if (Number.isNaN(parsedPerTradeTp) || parsedPerTradeTp < 0.01) {
+      setStatusBanner("Take Profit per trade must be at least $0.01.");
+      return;
+    }
+    if (
+      Number.isNaN(parsedSessionTp) ||
+      parsedSessionTp < 0.5 ||
+      Number.isNaN(parsedSessionSl) ||
+      parsedSessionSl < 0.5
+    ) {
+      setStatusBanner("Target Profit and Stop Loss must be at least $0.50.");
+      return;
+    }
+    if (lossAction === "recovery" && accuHasZeroHeadroom) {
+      setStatusBanner(
+        "Deriv $5,000 limit active: lower Base Stake or switch After a Loss to Fixed before running Recovery."
+      );
+      return;
+    }
     if (isReal && !confirmReal) {
       setStatusBanner("Confirm real-account execution checkbox first.");
       return;
@@ -597,11 +672,12 @@ export function GrowthEngineWorkspace() {
       cumLoss: 0,
       consecLosses: 0,
       sessionPnl: autoStateRef.current.sessionPnl,
+      autoRunPnl: 0,
     };
     setNextAutoStake(baseStake);
     setAutoConsecLosses(0);
     const latest = ticksHistory[ticksHistory.length - 1];
-    lastProcessedTickTsRef.current = latest?.ts ?? Date.now();
+    lastProcessedTickTsRef.current = latest?.ts ?? 0;
     setAutoRunning(true);
     pushLog(
       `Auto Growth Engine started (${activeSymbol} · ${Math.round(growthRate * 100)}% · ${entryTiming})`,
@@ -621,6 +697,7 @@ export function GrowthEngineWorkspace() {
   function handleResetSession() {
     handleStopAuto();
     autoStateRef.current.sessionPnl = 0;
+    autoStateRef.current.autoRunPnl = 0;
     autoStateRef.current.cumLoss = 0;
     autoStateRef.current.consecLosses = 0;
     autoStateRef.current.currentStake = baseStake;
@@ -1400,6 +1477,7 @@ export function GrowthEngineWorkspace() {
                       <input
                         type="checkbox"
                         checked={confirmReal}
+                        disabled={autoRunning}
                         onChange={(e) => setConfirmReal(e.target.checked)}
                         className="mt-0.5 accent-[#FF5416]"
                       />
