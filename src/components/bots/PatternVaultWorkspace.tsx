@@ -382,6 +382,8 @@ export function PatternVaultWorkspace() {
   const freshAfterTsRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
   const runStatusRef = useRef<RunStatus>("standby");
+  const wasLockedRef = useRef<boolean>(false);
+  const logSeqRef = useRef<number>(1);
   const runtimeRef = useRef({
     sessionPnl: 0,
     tradesCount: 0,
@@ -445,6 +447,23 @@ export function PatternVaultWorkspace() {
   }, [autoMatchMult, suggestedMult]);
 
   useEffect(() => {
+    if (wasLockedRef.current && !isLocked) {
+      setTpInput("35");
+      setSlInput("10");
+    }
+    wasLockedRef.current = isLocked;
+  }, [isLocked]);
+
+  useEffect(() => {
+    if (!isLocked && runtimeRef.current.step === 0) {
+      runtimeRef.current.currentStake = baseStake;
+      runtimeRef.current.peakStake = baseStake;
+      setCurrentStake(baseStake);
+      setPeakStake(baseStake);
+    }
+  }, [baseStake, isLocked]);
+
+  useEffect(() => {
     if (market && useTickStore.getState().symbol !== market) {
       publicMarketSocket.changeSymbol(market);
     }
@@ -501,9 +520,11 @@ export function PatternVaultWorkspace() {
   }, [sessionPnl, targetProfit, stopLoss]);
 
   function pushLog(text: string, tone: ActivityEntry["tone"] = "info") {
+    logSeqRef.current += 1;
+    const nextId = logSeqRef.current;
     setActivityLogs((prev) => [
       {
-        id: Date.now() + Math.floor(Math.random() * 1000),
+        id: nextId,
         time: new Date().toLocaleTimeString([], { hour12: false }),
         text,
         tone,
@@ -775,6 +796,12 @@ export function PatternVaultWorkspace() {
       setConfigError("Target must be > 0 and Stop Loss must be >= Base Stake.");
       return;
     }
+    if (recoveryMode === "martingale" && maxSteps === 0) {
+      setConfigError(
+        "Deriv $5,000 limit active: lower Base Stake or switch to Same Stake before launching."
+      );
+      return;
+    }
     if (tradeMode === "DIGITDIFF" && activePattern === "D") {
       setConfigError("Use DD or DDD for auto-repeat, or pick a specific digit.");
       return;
@@ -820,7 +847,7 @@ export function PatternVaultWorkspace() {
     }
 
     const latest = ticksHistory[ticksHistory.length - 1];
-    const anchorTs = latest?.ts ?? Date.now();
+    const anchorTs = latest?.ts ?? 0;
     lastTickTsRef.current = anchorTs;
     freshAfterTsRef.current = anchorTs;
     setFreshAfterTs(anchorTs);
@@ -843,6 +870,8 @@ export function PatternVaultWorkspace() {
     runStatusRef.current = "standby";
     inFlightRef.current = false;
     setInFlight(false);
+    setTpInput("35");
+    setSlInput("10");
     setStartBalance(activeBalance ?? 10000);
     setSessionPnl(0);
     setLastReturn(0);
@@ -1978,6 +2007,7 @@ export function PatternVaultWorkspace() {
                       <input
                         type="checkbox"
                         checked={confirmReal}
+                        disabled={isLocked}
                         onChange={(e) => setConfirmReal(e.target.checked)}
                         className="mt-0.5 accent-[#FF5416]"
                       />
