@@ -19,6 +19,13 @@ import {
 } from "lucide-react";
 import { executeBatchTrades, type ContractKind } from "@/services/botApi";
 import { publicMarketSocket } from "@/services/publicMarketSocket";
+import {
+  computeMaxFeasibleSteps,
+  computeNextCumulativeRecoveryStake,
+  getContractProfitFactor,
+  MAX_DERIV_STAKE,
+  MAX_RECOVERY_STEPS_UI,
+} from "@/lib/recoveryMath";
 import { useAuthStore } from "@/stores/authStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { SUPPORTED_MARKETS, useTickStore } from "@/stores/tickStore";
@@ -36,6 +43,7 @@ type RunMode = "manual" | "auto";
 interface MarketCycleTrack {
   wins: number;
   losses: number;
+  recoveryStep: number;
   cumLoss: number;
   wonInCycle: boolean;
   nextStake: number;
@@ -88,26 +96,7 @@ const MODE_META: Record<
 };
 
 function getDigitPayoutFactor(contractType: DigitContractType, barrier: number): number {
-  switch (contractType) {
-    case "DIGITOVER": {
-      if (barrier === 0) return 0.07;
-      if (barrier === 1) return 0.22;
-      if (barrier === 3) return 0.6;
-      const winProb = Math.max(0.1, (9 - barrier) / 10);
-      return Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
-    }
-    case "DIGITUNDER": {
-      if (barrier === 9) return 0.07;
-      if (barrier === 8) return 0.22;
-      if (barrier === 6) return 0.6;
-      const winProb = Math.max(0.1, barrier / 10);
-      return Math.max(0.07, Math.round((0.95 / winProb - 1) * 100) / 100);
-    }
-    case "DIGITDIFF":
-      return 0.096;
-    case "DIGITMATCH":
-      return 8.0;
-  }
+  return getContractProfitFactor(contractType as ContractKind, barrier);
 }
 
 function formatContractShort(contractType: DigitContractType, barrier: number): string {
@@ -157,6 +146,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoIntervalSec, setAutoIntervalSec] = useState<3 | 5 | 8>(5);
   const [cycleRecovery, setCycleRecovery] = useState(isMultiStrike);
+  const [maxRecoverySteps, setMaxRecoverySteps] = useState<string>("5");
   const [riskGuardEnabled, setRiskGuardEnabled] = useState(true);
   const [targetProfit, setTargetProfit] = useState<string>("25");
   const [stopLoss, setStopLoss] = useState<string>("40");
@@ -166,6 +156,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
   const [cyclePnl, setCyclePnl] = useState(0);
   const [cycleBaskets, setCycleBaskets] = useState(0);
   const [sessionPnl, setSessionPnl] = useState(0);
+  const [autoRunPnl, setAutoRunPnl] = useState(0);
   const [basketHistory, setBasketHistory] = useState<BasketHistoryRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; tone: "neutral" | "profit" | "danger" } | null>(null);
@@ -173,9 +164,17 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
   const fireBasketRef = useRef<(() => Promise<void>) | null>(null);
   const connectModalRef = useRef<(() => void) | null>(null);
   const autoRunningRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const wasAutoRunningRef = useRef(false);
+  const basketSeqRef = useRef(0);
 
   useEffect(() => {
     autoRunningRef.current = autoRunning;
+    if (wasAutoRunningRef.current && !autoRunning) {
+      setTargetProfit("25");
+      setStopLoss("40");
+    }
+    wasAutoRunningRef.current = autoRunning;
   }, [autoRunning]);
 
   useEffect(() => {
@@ -187,6 +186,25 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
   const payoutFactor = useMemo(
     () => getDigitPayoutFactor(contractType, barrier),
     [contractType, barrier]
+  );
+  const stepCapInfo = useMemo(
+    () =>
+      computeMaxFeasibleSteps(
+        baseStake,
+        1 + 1 / Math.max(0.01, payoutFactor),
+        payoutFactor,
+        true,
+        MAX_DERIV_STAKE
+      ),
+    [baseStake, payoutFactor]
+  );
+  const parsedMaxSteps = Math.max(
+    1,
+    Math.min(
+      MAX_RECOVERY_STEPS_UI,
+      stepCapInfo.maxFeasibleSteps || 1,
+      Math.round(Number(maxRecoverySteps) || 5)
+    )
   );
   const contractLabel = formatContractShort(contractType, barrier);
 
@@ -223,15 +241,19 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
   const eachWinPays = Math.round(baseStake * payoutFactor * 100) / 100;
 
   function stepStake(delta: number) {
+    if (autoRunning) return;
     const cur = Number(stakePerMarket) || 1;
     const next = Math.max(0.35, Math.round((cur + delta) * 100) / 100);
     setStakePerMarket(Number.isInteger(next) ? String(next) : next.toFixed(2));
+    if (cycleBaskets > 0) resetCycle();
   }
 
   function handleContractChange(nextContract: DigitContractType) {
+    if (autoRunning) return;
     setContractType(nextContract);
     if (nextContract === "DIGITOVER" && barrier > 8) setBarrier(8);
     if (nextContract === "DIGITUNDER" && barrier < 1) setBarrier(1);
+    if (cycleBaskets > 0) resetCycle();
   }
 
   function resetCycle() {
@@ -253,8 +275,12 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
     return false;
   }
 
-  async function fireBasket(overrideDigit: number | null, openConnectModal?: () => void) {
-    if (busy) return;
+  async function fireBasket(
+    overrideDigit: number | null,
+    openConnectModal?: () => void,
+    options?: { forceFreshCycle?: boolean; autoRunPnlOverride?: number }
+  ) {
+    if (busy || inFlightRef.current) return;
     setStatusMsg(null);
 
     if (!user) {
@@ -269,9 +295,18 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
       return;
     }
 
-    if (isCycleDone) {
-      resetCycle();
-      return;
+    const forceFreshCycle = Boolean(options?.forceFreshCycle);
+    const activeTracksSnapshot = forceFreshCycle ? {} : marketTracks;
+
+    if (!forceFreshCycle && isCycleDone) {
+      if (autoRunningRef.current) {
+        setMarketTracks({});
+        setCyclePnl(0);
+        setCycleBaskets(0);
+      } else {
+        resetCycle();
+        return;
+      }
     }
 
     const stakeVal = Number(stakePerMarket);
@@ -281,23 +316,38 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
       return;
     }
 
+    const activeDigit = overrideDigit ?? barrier;
+    if (contractType === "DIGITOVER" && activeDigit >= 9) {
+      setAutoRunning(false);
+      setStatusMsg({ text: "Over 9 is invalid (select Target Digit 0–8).", tone: "danger" });
+      return;
+    }
+    if (contractType === "DIGITUNDER" && activeDigit <= 0) {
+      setAutoRunning(false);
+      setStatusMsg({ text: "Under 0 is invalid (select Target Digit 1–9).", tone: "danger" });
+      return;
+    }
+
     if (isReal && !confirmReal) {
       setAutoRunning(false);
       setStatusMsg({ text: "Confirm real-account execution checkbox first.", tone: "danger" });
       return;
     }
 
-    const activeDigit = overrideDigit ?? barrier;
     const activePayout = getDigitPayoutFactor(contractType, activeDigit);
     const activeLabel = formatContractShort(contractType, activeDigit);
-    const roundTargets = [...activeRoundMarkets];
+    const roundTargets = forceFreshCycle
+      ? [...selectedMarkets]
+      : isMultiStrike && cycleRecovery
+        ? selectedMarkets.filter((m) => !activeTracksSnapshot[m]?.wonInCycle)
+        : [...selectedMarkets];
     if (roundTargets.length === 0) return;
 
     const legsPayload = roundTargets.map((mkt) => {
-      const tr = marketTracks[mkt];
+      const tr = activeTracksSnapshot[mkt];
       const legStake =
         isMultiStrike && cycleRecovery && tr && !tr.wonInCycle && tr.cumLoss > 0
-          ? Math.min(5000, Math.max(0.35, tr.nextStake))
+          ? Math.min(MAX_DERIV_STAKE, Math.max(0.35, tr.nextStake))
           : stakeVal;
       return {
         market: mkt,
@@ -314,6 +364,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
     const roundStaked =
       Math.round(legsPayload.reduce((acc, l) => acc + l.stake, 0) * 100) / 100;
 
+    inFlightRef.current = true;
     setBusy(true);
     try {
       const res = await executeBatchTrades(
@@ -322,9 +373,8 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
         mode
       );
 
-      const nextTracks: Record<string, MarketCycleTrack> = { ...marketTracks };
-      const targetWinProfit = stakeVal * activePayout;
-      const safePayout = Math.max(0.05, activePayout);
+      let nextTracks: Record<string, MarketCycleTrack> = { ...activeTracksSnapshot };
+      let stepCapHitMarkets = 0;
 
       res.trades.forEach((tr, idx) => {
         const mkt = tr.market || roundTargets[idx];
@@ -332,6 +382,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
         const prev = nextTracks[mkt] ?? {
           wins: 0,
           losses: 0,
+          recoveryStep: 0,
           cumLoss: 0,
           wonInCycle: false,
           nextStake: stakeVal,
@@ -342,37 +393,52 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
           nextTracks[mkt] = {
             wins: prev.wins + 1,
             losses: prev.losses,
+            recoveryStep: 0,
             cumLoss: 0,
             wonInCycle: isMultiStrike && cycleRecovery,
             nextStake: stakeVal,
           };
         } else {
+          const nextRecoveryStep = prev.recoveryStep + 1;
           const nextCumLoss = Math.round((prev.cumLoss + legStake) * 100) / 100;
-          const exactRecovery =
-            Math.ceil(((nextCumLoss + targetWinProfit) / safePayout) * 100) / 100;
+          const exceededMaxSteps = isMultiStrike && cycleRecovery && nextRecoveryStep > parsedMaxSteps;
+          if (exceededMaxSteps) {
+            stepCapHitMarkets += 1;
+          }
+          const exactRecovery = computeNextCumulativeRecoveryStake(
+            stakeVal,
+            nextCumLoss,
+            activePayout,
+            MAX_DERIV_STAKE
+          );
           nextTracks[mkt] = {
             wins: prev.wins,
             losses: prev.losses + 1,
-            cumLoss: nextCumLoss,
+            recoveryStep: exceededMaxSteps ? 0 : nextRecoveryStep,
+            cumLoss: exceededMaxSteps ? 0 : nextCumLoss,
             wonInCycle: false,
             nextStake:
-              isMultiStrike && cycleRecovery
-                ? Math.min(5000, Math.max(stakeVal, exactRecovery))
+              isMultiStrike && cycleRecovery && !exceededMaxSteps
+                ? exactRecovery
                 : stakeVal,
           };
         }
       });
 
-      setMarketTracks(nextTracks);
-      const nextCyclePnl = Math.round((cyclePnl + res.total_profit) * 100) / 100;
+      const baseCyclePnl = forceFreshCycle ? 0 : cyclePnl;
+      const baseCycleBaskets = forceFreshCycle ? 0 : cycleBaskets;
+      let nextCyclePnl = Math.round((baseCyclePnl + res.total_profit) * 100) / 100;
+      let nextCycleBaskets = baseCycleBaskets + 1;
       const nextSessionPnl = Math.round((sessionPnl + res.total_profit) * 100) / 100;
-      setCyclePnl(nextCyclePnl);
-      setCycleBaskets((prev) => prev + 1);
-      setSessionPnl(nextSessionPnl);
+      const priorAutoPnl = options?.autoRunPnlOverride ?? autoRunPnl;
+      const nextAutoRunPnl = autoRunningRef.current
+        ? Math.round((priorAutoPnl + res.total_profit) * 100) / 100
+        : priorAutoPnl;
 
+      basketSeqRef.current += 1;
       const nextRow: BasketHistoryRow = {
-        index: (basketHistory[0]?.index ?? 0) + 1,
-        id: Date.now(),
+        index: basketSeqRef.current,
+        id: basketSeqRef.current,
         time: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -385,27 +451,46 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
         netProfit: res.total_profit,
       };
       setBasketHistory((prev) => [nextRow, ...prev].slice(0, 20));
+      setSessionPnl(nextSessionPnl);
+      if (autoRunningRef.current) {
+        setAutoRunPnl(nextAutoRunPnl);
+      }
 
       let stopReason: string | null = null;
+      let cycleCompletedMsg: string | null = null;
       if (isMultiStrike && cycleRecovery) {
         const remainingLost = selectedMarkets.filter((m) => !nextTracks[m]?.wonInCycle);
         if (remainingLost.length === 0) {
-          setAutoRunning(false);
-          stopReason = `Cycle completed — all ${selectedMarkets.length} markets won (${
-            nextCyclePnl >= 0 ? "+" : ""
-          }$${nextCyclePnl.toFixed(2)}).`;
+          if (autoRunningRef.current) {
+            // In Auto Run, complete this cycle and reset cleanly for the next continuous cycle!
+            cycleCompletedMsg = `Cycle won (${nextCyclePnl >= 0 ? "+" : ""}$${nextCyclePnl.toFixed(
+              2
+            )}) — starting fresh cycle.`;
+            nextTracks = {};
+            nextCyclePnl = 0;
+            nextCycleBaskets = 0;
+          } else {
+            setAutoRunning(false);
+            stopReason = `Cycle completed — all ${selectedMarkets.length} markets won (${
+              nextCyclePnl >= 0 ? "+" : ""
+            }$${nextCyclePnl.toFixed(2)}).`;
+          }
         }
       }
+
+      setMarketTracks(nextTracks);
+      setCyclePnl(nextCyclePnl);
+      setCycleBaskets(nextCycleBaskets);
 
       if (autoRunningRef.current && riskGuardEnabled) {
         const tpVal = Math.max(0.5, Number(targetProfit) || 25);
         const slVal = Math.max(0.5, Number(stopLoss) || 40);
-        if (nextSessionPnl >= tpVal) {
+        if (nextAutoRunPnl >= tpVal) {
           setAutoRunning(false);
-          stopReason = `Auto Run stopped: Target Profit (+$${tpVal.toFixed(2)}) reached at +$${nextSessionPnl.toFixed(2)}.`;
-        } else if (nextSessionPnl <= -slVal) {
+          stopReason = `Auto Run stopped: Target Profit (+$${tpVal.toFixed(2)}) reached at +$${nextAutoRunPnl.toFixed(2)}.`;
+        } else if (nextAutoRunPnl <= -slVal) {
           setAutoRunning(false);
-          stopReason = `Auto Run stopped: Stop Loss (-$${slVal.toFixed(2)}) triggered at $${nextSessionPnl.toFixed(2)}.`;
+          stopReason = `Auto Run stopped: Stop Loss (-$${slVal.toFixed(2)}) triggered at $${nextAutoRunPnl.toFixed(2)}.`;
         }
       }
 
@@ -414,12 +499,17 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
         category: "trades",
         message: `${meta.title} (${activeLabel}): ${res.wins}/${res.total} won · Staked $${roundStaked.toFixed(
           2
-        )} · Net ${res.total_profit >= 0 ? "+" : ""}$${res.total_profit.toFixed(2)}`,
+        )} · Net ${res.total_profit >= 0 ? "+" : ""}$${res.total_profit.toFixed(2)}${
+          stepCapHitMarkets > 0
+            ? ` · ${stepCapHitMarkets} market(s) hit Max Steps (${parsedMaxSteps}), reset to $${stakeVal.toFixed(2)}`
+            : ""
+        }`,
       });
 
       setStatusMsg({
         text:
           stopReason ??
+          cycleCompletedMsg ??
           `Basket #${nextRow.index} (${activeLabel}): ${res.wins}/${res.total} won · Net ${
             res.total_profit >= 0 ? "+" : ""
           }$${res.total_profit.toFixed(2)}`,
@@ -432,6 +522,7 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
         tone: "danger",
       });
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }
@@ -594,8 +685,9 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                     <div className="flex items-center gap-1.5 text-xs">
                       <button
                         type="button"
+                        disabled={autoRunning}
                         onClick={() => setSelectedMarkets(SUPPORTED_MARKETS.map((m) => m.symbol))}
-                        className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:border-[var(--ti-border-strong)] cursor-pointer"
+                        className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:border-[var(--ti-border-strong)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -605,8 +697,9 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                       </button>
                       <button
                         type="button"
+                        disabled={autoRunning}
                         onClick={() => setSelectedMarkets([])}
-                        className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:border-[var(--ti-danger)] cursor-pointer"
+                        className="rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:border-[var(--ti-danger)] disabled:opacity-45 cursor-pointer"
                         style={{
                           borderColor: "var(--ti-border-subtle)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -643,8 +736,9 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                         <button
                           key={mkt.symbol}
                           type="button"
+                          disabled={autoRunning}
                           onClick={() => toggleMarket(mkt.symbol)}
-                          className={`flex flex-col justify-between gap-2 rounded-xl border p-3 text-left transition cursor-pointer ${
+                          className={`flex flex-col justify-between gap-2 rounded-xl border p-3 text-left transition cursor-pointer disabled:cursor-not-allowed ${
                             armed ? "" : "opacity-55 hover:opacity-85"
                           }`}
                           style={
@@ -914,8 +1008,9 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                       </label>
                       <select
                         value={contractType}
+                        disabled={autoRunning}
                         onChange={(e) => handleContractChange(e.target.value as DigitContractType)}
-                        className="w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416]"
+                        className="w-full rounded-xl border px-3 py-2 font-bold outline-none focus:border-[#FF5416] disabled:opacity-50"
                         style={{
                           borderColor: "var(--ti-border-strong)",
                           backgroundColor: "var(--ti-bg-elevated)",
@@ -951,9 +1046,13 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                           type="number"
                           min="0.35"
                           step="0.1"
+                          disabled={autoRunning}
                           value={stakePerMarket}
-                          onChange={(e) => setStakePerMarket(e.target.value)}
-                          className="font-mono-num w-full bg-transparent text-center text-xs font-extrabold outline-none"
+                          onChange={(e) => {
+                            setStakePerMarket(e.target.value);
+                            if (cycleBaskets > 0) resetCycle();
+                          }}
+                          className="font-mono-num w-full bg-transparent text-center text-xs font-extrabold outline-none disabled:opacity-50"
                         />
                         <button
                           type="button"
@@ -986,9 +1085,10 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                           <button
                             key={d}
                             type="button"
-                            disabled={busy || disabled}
+                            disabled={busy || autoRunning || disabled}
                             onClick={() => {
                               setBarrier(d);
+                              if (cycleBaskets > 0) resetCycle();
                               if (mode === "digit-pad") {
                                 void fireBasket(d, openConnectModal);
                               }
@@ -1078,12 +1178,13 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                           type="button"
                           role="switch"
                           aria-checked={cycleRecovery}
+                          disabled={autoRunning}
                           onClick={() => {
                             const next = !cycleRecovery;
                             setCycleRecovery(next);
                             if (!next) resetCycle();
                           }}
-                          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer ${
+                          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-50 cursor-pointer ${
                             cycleRecovery ? "bg-[#FF5416]" : "bg-black/30"
                           }`}
                         >
@@ -1097,34 +1198,58 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
 
                       {cycleRecovery && (
                         <div
-                          className="flex items-center justify-between border-t pt-2 font-mono-num text-[11px]"
+                          className="space-y-2 border-t pt-2 font-mono-num text-[11px]"
                           style={{ borderColor: "var(--ti-border-subtle)" }}
                         >
-                          <span
-                            className="font-bold"
-                            style={{
-                              color: isCycleDone
-                                ? "var(--ti-profit)"
-                                : cyclePnl < 0
-                                  ? "var(--ti-danger)"
-                                  : "var(--ti-text-secondary)",
-                            }}
-                          >
-                            {isCycleDone
-                              ? `All ${selectedMarkets.length} won (${cyclePnl >= 0 ? "+" : ""}$${cyclePnl.toFixed(2)})`
-                              : `${cycleWonCount}/${selectedMarkets.length} won · ${
-                                  cyclePnl >= 0 ? "+" : ""
-                                }$${cyclePnl.toFixed(2)}`}
-                          </span>
-                          {cycleBaskets > 0 && !isCycleDone && (
-                            <button
-                              type="button"
-                              onClick={resetCycle}
-                              className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                          <div className="flex items-center justify-between gap-2 font-sans">
+                            <span className="text-[10.5px] font-bold text-[var(--ti-text-secondary)]">
+                              Max Steps / Market{" "}
+                              <span className="font-mono-num text-[10px] text-[var(--ti-text-muted)]">
+                                ($5k max: {stepCapInfo.maxFeasibleSteps})
+                              </span>
+                            </span>
+                            <input
+                              type="number"
+                              min="1"
+                              max={Math.max(1, stepCapInfo.maxFeasibleSteps)}
+                              disabled={autoRunning}
+                              value={maxRecoverySteps}
+                              onChange={(e) => setMaxRecoverySteps(e.target.value)}
+                              className="font-mono-num w-14 rounded-lg border px-2 py-0.5 text-center text-[11px] font-extrabold outline-none disabled:opacity-50"
+                              style={{
+                                borderColor: "var(--ti-border-strong)",
+                                backgroundColor: "var(--ti-bg-surface)",
+                              }}
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-between">
+                            <span
+                              className="font-bold"
+                              style={{
+                                color: isCycleDone
+                                  ? "var(--ti-profit)"
+                                  : cyclePnl < 0
+                                    ? "var(--ti-danger)"
+                                    : "var(--ti-text-secondary)",
+                              }}
                             >
-                              Reset
-                            </button>
-                          )}
+                              {isCycleDone
+                                ? `All ${selectedMarkets.length} won (${cyclePnl >= 0 ? "+" : ""}$${cyclePnl.toFixed(2)})`
+                                : `${cycleWonCount}/${selectedMarkets.length} won · ${
+                                    cyclePnl >= 0 ? "+" : ""
+                                  }$${cyclePnl.toFixed(2)}`}
+                            </span>
+                            {cycleBaskets > 0 && !isCycleDone && !autoRunning && (
+                              <button
+                                type="button"
+                                onClick={resetCycle}
+                                className="font-sans text-[10.5px] font-bold text-[var(--ti-accent-primary)] hover:underline cursor-pointer"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1272,12 +1397,26 @@ function MultiMarketStrikeInner({ mode }: { mode: Exclude<SuiteMode, "matrix-gri
                             openConnectModal();
                             return;
                           }
-                          if (isCycleDone) resetCycle();
+                          if (riskGuardEnabled) {
+                            const tpVal = Number(targetProfit);
+                            const slVal = Number(stopLoss);
+                            if (Number.isNaN(tpVal) || tpVal < 0.5 || Number.isNaN(slVal) || slVal < 0.5) {
+                              setStatusMsg({
+                                text: "Target Profit and Stop Loss must be at least $0.50.",
+                                tone: "danger",
+                              });
+                              return;
+                            }
+                          }
+                          const freshNeeded = isCycleDone;
+                          if (freshNeeded) resetCycle();
+                          setAutoRunPnl(0);
                           autoRunningRef.current = true;
                           setAutoRunning(true);
-                          if (!isCycleDone) {
-                            void fireBasket(null, openConnectModal);
-                          }
+                          void fireBasket(null, openConnectModal, {
+                            forceFreshCycle: freshNeeded,
+                            autoRunPnlOverride: 0,
+                          });
                         }}
                         className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B35] via-[#FF5416] to-[#DC2626] py-3 text-sm font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
                       >
