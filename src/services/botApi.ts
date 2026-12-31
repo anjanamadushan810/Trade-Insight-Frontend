@@ -212,7 +212,6 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
   }
 
   const {
-    bot_slug,
     sim_win_prob: _omitWinProb,
     sim_payout_factor: _omitPayout,
     ...apiPayload
@@ -223,8 +222,8 @@ export async function executeInstantTrade(payload: InstantTradePayload): Promise
   });
   const trade: TradeLogItem = {
     ...rawTrade,
-    bot_slug: rawTrade.bot_slug ?? bot_slug ?? null,
-    bot_name: rawTrade.bot_name ?? (bot_slug ? getBotDisplayName(bot_slug) : null),
+    bot_slug: rawTrade.bot_slug ?? payload.bot_slug ?? null,
+    bot_name: rawTrade.bot_name ?? (payload.bot_slug ? getBotDisplayName(payload.bot_slug) : null),
   };
   const state = useBotStore.getState();
   const nextTotal = state.journalSummary.total_trades + 1;
@@ -265,15 +264,21 @@ export async function executeBatchTrades(
 
   const sanitizedTrades = trades.map(
     ({
-      bot_slug: _omit,
       sim_win_prob: _omitWinProb,
       sim_payout_factor: _omitPayout,
       ...rest
-    }) => rest
+    }) => ({
+      ...rest,
+      bot_slug: rest.bot_slug ?? botSlug,
+    })
   );
   const res = await apiFetch<BatchTradeResponse>("/api/v1/trades/execute-batch", {
     method: "POST",
-    body: JSON.stringify({ trades: sanitizedTrades, confirm_real: confirmReal }),
+    body: JSON.stringify({
+      bot_slug: botSlug,
+      trades: sanitizedTrades,
+      confirm_real: confirmReal,
+    }),
   });
   const attributedTrades = res.trades.map((t, idx) => {
     const slug = t.bot_slug ?? trades[idx]?.bot_slug ?? botSlug ?? null;
@@ -449,8 +454,8 @@ export async function startAiAutoTrader(payload: BotStartPayload): Promise<BotSe
 
   const sanitizedPayload: BotStartPayload = {
     ...payload,
-    multiplier: Math.min(5, Math.max(1.1, payload.multiplier)),
-    max_steps: Math.min(10, Math.max(1, Math.round(payload.max_steps))),
+    multiplier: Math.min(50, Math.max(1.0, payload.multiplier)),
+    max_steps: Math.min(100, Math.max(1, Math.round(payload.max_steps))),
   };
 
   const session = await apiFetch<BotSessionResponse>("/api/v1/bots/start", {
@@ -493,7 +498,7 @@ export async function stopAiAutoTrader(
     return session;
   }
 
-  const session = await apiFetch<BotSessionResponse>(`/ api / v1 / bots / ${sessionId}/stop`, {
+  const session = await apiFetch<BotSessionResponse>(`/api/v1/bots/${sessionId}/stop`, {
     method: "POST",
   });
   useBotStore.getState().setActiveSession(session);
@@ -564,13 +569,19 @@ export async function resumeBotSession(
   return session;
 }
 
-export async function fetchActiveBotSession(): Promise<BotSessionResponse | null> {
-  if (isLocalUiSandbox()) return null;
-  const session = await apiFetch<BotSessionResponse | null>("/api/v1/bots/active");
-  if (session) {
+export async function fetchAllActiveBotSessions(): Promise<BotSessionResponse[]> {
+  if (isLocalUiSandbox()) return [];
+  const sessions = await apiFetch<BotSessionResponse[]>("/api/v1/bots/active-all");
+  for (const session of sessions) {
     useBotStore.getState().setActiveSession(session);
   }
-  return session;
+  return sessions;
+}
+
+export async function fetchActiveBotSession(): Promise<BotSessionResponse | null> {
+  if (isLocalUiSandbox()) return null;
+  const sessions = await fetchAllActiveBotSessions();
+  return sessions[0] ?? null;
 }
 
 export async function fetchTradeJournal(): Promise<TradeSummaryResponse> {

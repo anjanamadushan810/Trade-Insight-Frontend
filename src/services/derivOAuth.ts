@@ -91,7 +91,13 @@ export async function startDerivOAuthPKCE(): Promise<{ started: boolean; reason?
   }
 
   const codeVerifier = randomHex(32); // 64 chars
-  const state = randomHex(16); // 32 hex chars
+  let state = randomHex(16);
+  try {
+    const serverState = await apiFetch<{ state: string }>("/api/v1/deriv/oauth/state", {}, false);
+    if (serverState?.state) state = serverState.state;
+  } catch {
+    // Fallback cleanly to cryptographic client nonce if /oauth/state is unreachable
+  }
   const codeChallenge = await computeS26Challenge(codeVerifier);
   const redirectUri = cfg.redirect_uri || `${window.location.origin}/deriv/callback`;
 
