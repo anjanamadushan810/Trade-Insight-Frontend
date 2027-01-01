@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Shield,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   Zap,
 } from "lucide-react";
@@ -32,7 +33,8 @@ export type HelpVisualKey =
   | "quick-digit-pad"
   | "precision-strike"
   | "twin-execution"
-  | "growth-engine";
+  | "growth-engine"
+  | "strategy-vault";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -55,6 +57,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "growth-engine") {
     return <GrowthEngineVisualDiagram />;
+  }
+  if (visualKey === "strategy-vault") {
+    return <StrategyVaultVisualDiagram />;
   }
   return null;
 }
@@ -1666,6 +1671,217 @@ function GrowthEngineVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Strategy Vault workspace
+ * highlighting Target Pattern Lock slots, Live Stream tokens, 4 Strategy Tabs, and Fresh Reset vs Sliding Streak.
+ */
+function StrategyVaultVisualDiagram() {
+  const lockSlots = [
+    { tok: "E", locked: true },
+    { tok: "E", locked: true },
+    { tok: "E", locked: false },
+  ];
+  const liveTokens = ["O", "O", "O", "E", "O", "E", "E"];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Strategy Vault Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: Target Pattern Lock + Stream + Risk Gauge */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-6 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                1
+              </span>
+              <Crosshair className="h-3.5 w-3.5 text-[#FF5416]" />
+              <span>① Target Pattern Lock (2 / 3 Locked)</span>
+            </div>
+            <span className="rounded bg-[var(--ti-bg-elevated)] px-1.5 py-0.5 font-mono-num text-[9px] text-[var(--ti-profit)] font-bold">
+              Fresh Reset
+            </span>
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5 space-y-2"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-mono-num text-xs font-black">
+              {lockSlots.map((s, i) => (
+                <span
+                  key={i}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border"
+                  style={
+                    s.locked
+                      ? {
+                          borderColor: "var(--ti-profit)",
+                          backgroundColor: "var(--ti-profit-soft)",
+                          color: "var(--ti-profit)",
+                        }
+                      : {
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-surface)",
+                          color: "var(--ti-text-muted)",
+                        }
+                  }
+                >
+                  {s.tok}
+                </span>
+              ))}
+              <span className="ml-2 text-[9.5px] font-sans text-[var(--ti-text-secondary)]">
+                Needs 1 more <strong>E</strong> to fire!
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 border-t pt-2 font-mono-num text-[9.5px] font-extrabold" style={{ borderColor: "var(--ti-border-subtle)" }}>
+              <span className="mr-1 font-sans text-[9px] uppercase text-[var(--ti-text-muted)]">
+                Stream:
+              </span>
+              {liveTokens.map((t, idx) => {
+                const isMatched = idx >= liveTokens.length - 2;
+                return (
+                  <span
+                    key={idx}
+                    className="flex h-5 w-5 items-center justify-center rounded border"
+                    style={
+                      isMatched
+                        ? {
+                            borderColor: "var(--ti-profit)",
+                            backgroundColor: "var(--ti-profit-soft)",
+                            color: "var(--ti-profit)",
+                          }
+                        : {
+                            borderColor: "var(--ti-border-subtle)",
+                            backgroundColor: "var(--ti-bg-surface)",
+                          }
+                    }
+                  >
+                    {t}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                2
+              </span>
+              <span>② Live KPIs, SL↔TP Gauge &amp; Scanner Log</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Shows <strong>Start → Current Balance</strong>, <strong>Next / Peak Stake</strong>,{" "}
+              <strong>Win Rate</strong>, and every matched pattern trigger in the Scanner Log!
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Strategy & Pattern Builder */}
+        <div
+          className="space-y-2 rounded-xl border p-3 lg:col-span-6 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                3
+              </span>
+              <span>③ 4 Strategy Families + Trade Side</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1 text-[9px] font-bold text-center">
+              <span className="rounded-md bg-[#FF5416] py-1 text-white">Odd / Even</span>
+              <span className="rounded-md border py-1 text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Over / Under
+              </span>
+              <span className="rounded-md border py-1 text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Rise / Fall
+              </span>
+              <span className="rounded-md border py-1 text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Differs
+              </span>
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                4
+              </span>
+              <span>④ Custom Pattern Box + Presets + Fresh/Sliding</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Tap buttons like <strong>+ O (Odd)</strong> / <strong>+ E (Even)</strong> or presets (<strong>OOOOO</strong>, <strong>LLL</strong>, <strong>DD</strong>). Clear the box for <strong>Instant</strong> mode (fires every 2.2s)!
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <ShieldCheck className="h-3 w-3 text-[var(--ti-profit)]" />
+              <span>⑤ Smart Recovery + Pause / Stop / TP-SL</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Supports <strong>Martingale / Same Stake / Anti-Mart</strong> with $5k Step Cap, plus{" "}
+              <strong>Pause / Resume</strong> anytime!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 

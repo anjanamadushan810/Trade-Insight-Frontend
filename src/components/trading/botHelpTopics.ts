@@ -39,36 +39,114 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   patternFamilies: {
-    title: "Strategy & Pattern Builder Modes",
-    subtitle: "How each strategy family converts live ticks into tokens before triggering.",
-    exampleTitle: "Example Triggers Across All 4 Tabs",
+    title: "Strategy Vault — Complete Beginner Guide (Pattern Trigger Bot)",
+    subtitle: "Teach the bot YOUR exact secret code (like OOOOO, LLL, FFF, or DD) and make it wait patiently until live ticks spell that code!",
+    simpleAnalogy:
+      "Imagine playing 'Simon Says' with the market! Instead of trading blindly every second, you give Strategy Vault a secret code — like 'wait until 5 Even digits appear in a row (EEEEE), THEN bet Odd!' As each live tick arrives, you watch the boxes in Target Pattern Lock turn Green one by one (1/5... 2/5... 5/5 -> FIRE!).",
+    visualKey: "strategy-vault",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Pick Your Strategy Family & Trade Direction (Zone ③)",
+        detail:
+          "Choose one of 4 tabs: Odd/Even (pick Digit ODD or Digit EVEN), Over/Under (pick Over or Under + digit barrier 0–9), Rise/Fall (Only Rise or Only Fall), or Differs.",
+      },
+      {
+        step: "STEP 2",
+        title: "Type or Tap Your Trigger Pattern (Zone ④)",
+        detail:
+          "Tap buttons like +O / +E, +L / +H, +R / +F, or click a quick preset like OOOOO or DD. Want nonstop trading without waiting for a pattern? Click 'Clear' / 'Instant'!",
+      },
+      {
+        step: "STEP 3",
+        title: "Choose Fresh Reset (Safe) vs Sliding Streak (Zone ④)",
+        detail:
+          "Fresh Reset (recommended) starts counting 0/N fresh after every trade so one long streak never triggers 6 losing trades in a row. Sliding Streak fires on every overlapping tick during a streak.",
+      },
+      {
+        step: "STEP 4",
+        title: "Set Market, Ticks, Stake, TP/SL & Recovery, then Launch (Zone ⑤)",
+        detail:
+          "Select Market Index, Tick Duration (1T–5T), Base Stake ($0.35+), Target ($35), Stop Loss ($10), and Martingale / Same Stake / Anti-Mart. Press Launch!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Odd / Even (O / E Tokens)",
+        badge: "50% · +95%",
+        meaning:
+          "Every live tick turns into O (1,3,5,7,9) or E (0,2,4,6,8). Example: set Contract = Digit EVEN and Pattern = OOOOO to bet Even only after 5 Odds in a row!",
+        example: "Stream ...O O O O O -> Matches 5/5 -> Fires Digit EVEN!",
+      },
+      {
+        term: "Over / Under (L / H Tokens)",
+        badge: "Barrier Pattern",
+        meaning:
+          "L = Low digit (<= barrier on Over, < barrier on Under). H = High digit (> barrier on Over, >= barrier on Under). Wait for LLL before betting Over!",
+        example: "Over 4 with LLL -> waits for 3 digits <=4 (like 1, 3, 0) -> Fires Over 4!",
+      },
+      {
+        term: "Rise / Fall (R / F Tokens)",
+        badge: "Spot Momentum",
+        meaning:
+          "R = price went UP compared to the tick before it. F = price went DOWN. Great for catching reversals (FFF -> Only Rise) or trend riders (RRR -> Only Rise).",
+        example: "Pattern FFF -> waits for 3 downward ticks -> Fires CALL!",
+      },
+      {
+        term: "Differs Auto-Repeat (DD / DDD)",
+        badge: "Smart Repeat",
+        meaning:
+          "Instead of locking onto one fixed digit, DD watches for ANY digit repeating 2 times in a row (like 7→7 or 4→4) and immediately fires Digit Differs on THAT exact digit!",
+        example: "Live digits 2, 9, 4, 4 -> DD matches -> Fires Digit Differs 4!",
+      },
+      {
+        term: "Fresh Reset vs Sliding Streak",
+        badge: "Click ? Inside Card",
+        meaning:
+          "On stream E1..E6 with pattern EEE: Fresh Reset fires on E3 (loses on E4) and resets to 0/3, skipping E5 & E6. Sliding Streak fires again on E4, E5, and E6.",
+        example: "Fresh Reset protects balance on crazy 10-tick streaks!",
+      },
+      {
+        term: "Target Pattern Lock & Instant Mode",
+        badge: "Zone ①",
+        meaning:
+          "Shows green locked boxes filling up toward your pattern in real time. Leave pattern blank ('Instant') to fire steadily every 2.2 seconds without waiting.",
+        example: "2 / 3 Locked means 2 matching ticks landed; needs 1 more!",
+      },
+    ],
+    exampleTitle: "Example Triggers Across All 4 Tabs (Watch Green Slots Fill Up!)",
     exampleStream: [
-      { label: "Odd/Even: OOOOO -> Digit EVEN", tone: "accent" },
-      { label: "Over/Under (4): LLL [1,3,0] -> Over 4", tone: "profit" },
-      { label: "Rise/Fall: FFF -> Rise", tone: "accent" },
-      { label: "Differs: DD [7 -> 7] -> Differs 7", tone: "profit" },
+      { label: "Odd/Even: OOOOO -> Fires Digit EVEN", tone: "accent" },
+      { label: "Over/Under (4): LLL [1,3,0] -> Fires Over 4", tone: "profit" },
+      { label: "Rise/Fall: FFF -> Fires Rise (CALL)", tone: "accent" },
+      { label: "Differs: DD [7 -> 7] -> Fires Differs 7", tone: "profit" },
     ],
     cards: [
       {
-        title: "Parity & Barriers (O/E & L/H)",
-        badge: "~50%–80%",
-        tone: "profit",
+        title: "Pause / Resume Anytime Without Losing Your Run",
+        badge: "Full Control",
+        tone: "accent",
         bullets: [
-          "O = Odd (1,3,5,7,9), E = Even (0,2,4,6,8).",
-          "Over/Under: L = Low digit (at or below barrier), H = High digit (above barrier).",
-          "Leave pattern blank for Instant continuous mode (fires every 2.2s).",
+          "While SCANNING LIVE, you can click Pause to temporarily freeze matching, then Resume cleanly from fresh ticks.",
+          "While active or paused, Strategy, Pattern, Stake, and TP/SL lock safely so settings never clash mid-run.",
         ],
       },
       {
-        title: "Momentum & Auto-Repeat Differs",
-        badge: "R/F & DD",
-        tone: "accent",
+        title: "Stop/Finish Auto-Reset & Max Step Safety",
+        badge: "Protected",
+        tone: "profit",
         bullets: [
-          "R = Spot ticked UP vs previous tick; F = Spot ticked DOWN.",
-          "Differs DD / DDD automatically watches for ANY digit repeating 2x or 3x (e.g. 4 → 4) and fires Digit Differs on that exact digit!",
+          "Once Target Profit or Stop Loss stops the engine (or when you click Stop), TP & SL automatically reset to defaults ($35 / $10) for the next session.",
+          "Exceeding Max Recovery Steps safely drops stake back to Base Stake instead of climbing toward $5,000.",
         ],
       },
     ],
+    safetyRules: [
+      "Keep 'Fresh Reset (Safe)' turned ON unless you specifically want aggressive recovery on every trailing tick.",
+      "Long patterns like OOOOOO (6+ letters) are rare and may wait minutes before firing; 2–4 letter patterns (OO, EEE, LLL, DD) trigger much more frequently.",
+      "Never use 'D' alone for Differs — use 'DD' (2× repeat) or 'DDD' (3× repeat), or type exact digits like '00'.",
+    ],
+    tip: "Beginners: pick Odd / Even -> Digit EVEN, pattern 'OOO', Fresh Reset (Safe), Base Stake $0.35, and press Launch to watch the green lock boxes fill in real time!",
   },
 
   digitPulse: {

@@ -935,6 +935,7 @@ export function PatternVaultWorkspace() {
                     >
                       PATTERN TRIGGER WORKBENCH
                     </span>
+                    <HelpTipButton topic={BOT_HELP_TOPICS.patternFamilies} label="How it works" />
                   </div>
                   <p className="text-xs text-[var(--ti-text-secondary)]">
                     Build custom live-tick trigger patterns across Parity, Barriers, Momentum, and Auto-Repeat Differs.
