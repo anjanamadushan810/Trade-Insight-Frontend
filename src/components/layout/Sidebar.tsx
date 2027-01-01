@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -46,8 +47,40 @@ const SUPPORT_NAV = [
   { label: "Risk & Legal", href: "/legal/disclaimer", icon: ShieldCheck },
 ];
 
+const SIDEBAR_SCROLL_KEY = "ti-sidebar-scroll-top";
+let cachedSidebarScrollTop: number | null = null;
+
+function readSavedSidebarScroll(): number | null {
+  if (cachedSidebarScrollTop !== null) return cachedSidebarScrollTop;
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SIDEBAR_SCROLL_KEY);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      cachedSidebarScrollTop = parsed;
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeSavedSidebarScroll(top: number) {
+  cachedSidebarScrollTop = top;
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(top));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function Sidebar() {
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement | null>(null);
+  const isRestoringScrollRef = useRef(false);
   const {
     theme,
     toggleTheme,
@@ -59,6 +92,38 @@ export function Sidebar() {
   const { user, activeBalance } = useAuthStore();
   const activeAcc = user?.active_account;
   const isReal = activeAcc?.account_type === "real";
+
+  const handleNavScroll = () => {
+    if (isRestoringScrollRef.current || !navRef.current) return;
+    writeSavedSidebarScroll(navRef.current.scrollTop);
+  };
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const saved = readSavedSidebarScroll();
+    if (saved !== null && saved > 0) {
+      isRestoringScrollRef.current = true;
+      nav.scrollTop = saved;
+      const rafId = window.requestAnimationFrame(() => {
+        if (navRef.current) {
+          navRef.current.scrollTop = saved;
+        }
+        isRestoringScrollRef.current = false;
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+
+    const activeLink = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (activeLink) {
+      const navRect = nav.getBoundingClientRect();
+      const itemRect = activeLink.getBoundingClientRect();
+      if (itemRect.bottom > navRect.bottom || itemRect.top < navRect.top) {
+        activeLink.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [pathname, activeAcc?.login_id, sidebarCollapsed]);
 
   const renderLink = (
     item: {
@@ -74,7 +139,13 @@ export function Sidebar() {
       <Link
         key={item.href}
         href={item.href}
-        onClick={() => setMobileMenuOpen(false)}
+        aria-current={active ? "page" : undefined}
+        onClick={() => {
+          if (navRef.current) {
+            writeSavedSidebarScroll(navRef.current.scrollTop);
+          }
+          setMobileMenuOpen(false);
+        }}
         title={sidebarCollapsed ? item.label : undefined}
         className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
           active
@@ -184,7 +255,11 @@ export function Sidebar() {
           </div>
         )}
 
-        <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4">
+        <nav
+          ref={navRef}
+          onScroll={handleNavScroll}
+          className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4"
+        >
           <div>
             {!sidebarCollapsed && (
               <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ti-text-muted)]">
