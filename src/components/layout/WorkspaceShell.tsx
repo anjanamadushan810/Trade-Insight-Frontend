@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FlaskConical, Loader2, LogIn, ShieldCheck, X } from "lucide-react";
-import type { PlatformAnnouncement } from "@/types/platform";
-import { FALLBACK_BOOTSTRAP } from "@/lib/catalogFallback";
+import { usePathname } from "next/navigation";
+import { AlertTriangle, FlaskConical, Loader2, LogIn, RefreshCw, ShieldCheck, Wrench, X } from "lucide-react";
+import type { PlatformAnnouncement, PlatformBootstrap } from "@/types/platform";
+import { FALLBACK_BOOTSTRAP, fetchBootstrap } from "@/lib/catalogFallback";
 import { fetchActiveBotSession, fetchTradeJournal } from "@/services/botApi";
 import {
   fetchDerivOAuthClient,
@@ -28,14 +29,29 @@ export function WorkspaceShell({
   onMobileTradeClick,
   children,
 }: WorkspaceShellProps) {
+  const pathname = usePathname();
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
+  const [liveBootstrap, setLiveBootstrap] = useState<PlatformBootstrap | null>(null);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
   const addConsoleEntry = useConsoleStore((s) => s.addEntry);
+
+  useEffect(() => {
+    void fetchBootstrap().then((b) => setLiveBootstrap(b));
+  }, []);
+
+  const currentBotSlug = pathname.startsWith("/bots/")
+    ? pathname.slice("/bots/".length).split("/")[0]
+    : null;
+  const isCurrentBotDisabled = Boolean(
+    currentBotSlug &&
+      liveBootstrap &&
+      !liveBootstrap.tools.some((t) => t.slug === currentBotSlug)
+  );
 
   useEffect(() => {
     if (!accessToken) return;
@@ -97,7 +113,60 @@ export function WorkspaceShell({
         <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-6 p-4 sm:p-6">
           <SecurityNoticePill />
 
-          {children({ openConnectModal: () => setConnectModalOpen(true) })}
+          {liveBootstrap?.maintenance_mode && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/45 bg-[#F59E0B]/12 px-4 py-3 text-xs text-[var(--ti-warning)]">
+              <Wrench className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <strong className="font-extrabold">Platform Maintenance Active:</strong>{" "}
+                New bot launches, copy trading, and instant trade executions are temporarily paused by administrators.
+              </div>
+            </div>
+          )}
+
+          {user?.needs_reconnect && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EF4444]/45 bg-[#EF4444]/12 px-4 py-3 text-xs text-[#EF4444]">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong className="font-extrabold">Deriv OAuth Reconnect Required:</strong>{" "}
+                  Your linked account ({user.active_account?.login_id || "Deriv"}) must be re-authorized before trading.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConnectModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#EF4444] px-3 py-1.5 text-[11px] font-extrabold text-white hover:brightness-110"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Reconnect Deriv</span>
+              </button>
+            </div>
+          )}
+
+          {isCurrentBotDisabled ? (
+            <div
+              className="rounded-2xl border p-8 text-center space-y-3"
+              style={{
+                backgroundColor: "var(--ti-bg-surface)",
+                borderColor: "var(--ti-border-subtle)",
+              }}
+            >
+              <AlertTriangle className="mx-auto h-8 w-8 text-[var(--ti-warning)]" />
+              <h2 className="text-lg font-extrabold">Bot Temporarily Unavailable</h2>
+              <p className="mx-auto max-w-md text-xs text-[var(--ti-text-secondary)]">
+                <code>{currentBotSlug}</code> is currently disabled by platform administrators.
+                Choose another active engine from the Bot Store.
+              </p>
+              <Link
+                href="/bot-store"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5416] px-4 py-2 text-xs font-extrabold text-white"
+              >
+                Browse Active Bots
+              </Link>
+            </div>
+          ) : (
+            children({ openConnectModal: () => setConnectModalOpen(true) })
+          )}
 
           <footer
             className="mt-10 border-t pt-6 text-xs text-[var(--ti-text-muted)]"
