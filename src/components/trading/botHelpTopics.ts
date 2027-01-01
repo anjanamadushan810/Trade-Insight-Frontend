@@ -184,71 +184,227 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   multiStrike: {
-    title: "Multi-Market Strike — 10-Market Synchronized Execution",
-    subtitle: "Fire Over/Under or Matches/Differs across all armed synthetic indices in one click or Auto Run.",
-    exampleTitle: "Example: 3 Markets Armed ($1.00 Base · Over 2 · +40% Payout · Cycle Recovery ON)",
+    title: "Multi-Market Strike — Complete Beginner Guide",
+    subtitle: "Launch 1 to 10 digit trades across all synthetic markets at the exact same moment — either 1 basket at a time (Manual) or nonstop (Auto Run).",
+    simpleAnalogy:
+      "Imagine throwing 10 basketballs into 10 separate hoops at the exact same second instead of throwing 1 ball 10 times! If 8 hoops score (WIN) and 2 miss (LOSS), Multi-Market Strike locks the 8 winning hoops safely in Green ('✓ Won') and ONLY throws again at the 2 missed red hoops with a slightly bigger stake until ALL 10 score!",
+    visualKey: "multi-strike",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Choose Which Markets to Include (Zone ①)",
+        detail:
+          "All 10 markets start checked (Vol 10–100 & 1s Vol 10–100). Tap any market card to turn it OFF or ON, or use 'All 10' / 'Clear'. Only checked markets will receive trades.",
+      },
+      {
+        step: "STEP 2",
+        title: "Pick Contract, Stake & Target Digit (Zone ③)",
+        detail:
+          "Choose Over, Under, Differs, or Matches. Set your Stake / Trade (e.g. $1.00) and tap a digit 0–9 (e.g. Over 2 gives ~70% win rate and +40% payout per win!).",
+      },
+      {
+        step: "STEP 3",
+        title: "Turn Cycle Recovery & Max Steps ON (Zone ④)",
+        detail:
+          "With Cycle Recovery ON, markets that WIN pause safely until the cycle finishes. Markets that LOSE re-trade in Round 2 with exact recovery math, capped by Max Steps / Market so one streak never drains your account.",
+      },
+      {
+        step: "STEP 4",
+        title: "Fire Manually OR Start Continuous Auto Run (Zone ⑤)",
+        detail:
+          "Manual fires 1 synchronized batch each time you press the Fire button (and pauses when all markets win). Switch to Auto Run to pick an interval (3s / 5s / 8s), set Target Profit & Stop Loss, and run cycle after cycle automatically!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Basket Cost vs Each Win Pays",
+        badge: "Money Preview",
+        meaning:
+          "Basket Cost adds up the exact stake of ONLY the markets firing in the next round. Each Win Pays shows how much profit 1 market at base stake makes.",
+        example: "10 markets × $1.00 on Over 2 = $10.00 cost · +$0.40 per win.",
+      },
+      {
+        term: "Cycle Recovery Switch",
+        badge: "Smart Shield",
+        meaning:
+          "Keeps winning markets paused (Green ✓ Won) while automatically scaling ONLY the lost markets using: (Market Cum Loss + Target Win) ÷ Payout.",
+        example: "Vol 75 loses $1 on Over 2 (+40%) -> R2 stake becomes ($1+$0.40)÷0.40 = $3.50.",
+      },
+      {
+        term: "Max Steps / Market ($5k Guard)",
+        badge: "Safety Cap",
+        meaning:
+          "Maximum consecutive losses allowed on a single market before it safely resets back to Base Stake instead of escalating toward $5,000.",
+        example: "Set Max Steps = 4 or 5 to cap single-market risk.",
+      },
+      {
+        term: "Manual vs Auto Run",
+        badge: "2 Modes",
+        meaning:
+          "Manual lets you fire 1 basket per click and stops at 'All markets won · Start new cycle'. Auto Run finishes a cycle, resets automatically, and launches the next cycle every 3s/5s/8s until Target Profit or Stop Loss!",
+        example: "Auto Run TP $25 / SL $40 measures only Auto Run profit since pressing Start.",
+      },
+      {
+        term: "Basket History & Last Basket",
+        badge: "Live Ledger",
+        meaning:
+          "Shows every fired round (#1, #2...), how many markets won/lost (e.g. 8–2), total staked, and net profit for that exact basket.",
+        example: "Great for watching a red round turn profitable in Round 2.",
+      },
+      {
+        term: "Over / Under / Differs / Matches",
+        badge: "4 Contracts",
+        meaning:
+          "Over 2 (digits 3–9 win, 70%), Under 7 (digits 0–6 win, 70%), Differs (any digit except X wins, 90%), Matches (exact digit X wins, +800%). Over 9 & Under 0 are blocked automatically.",
+        example: "Beginners love Over 1 (+22%) or Over 2 (+40%).",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: 3 Markets Armed ($1.00 Base · Over 2 · +40% Payout · Cycle Recovery ON)",
     exampleStream: [
-      { label: "R1: V100 ✓ (+$0.40)", tone: "profit" },
-      { label: "R1: V75 ✗ (-$1.00)", tone: "danger" },
-      { label: "R1: R100 ✓ (+$0.40)", tone: "profit" },
+      { label: "R1: Fires 3 × $1.00 ($3.00 Cost)", tone: "neutral" },
+      { label: "V100 ✓ (+$0.40) & R100 ✓ (+$0.40) -> Paused", tone: "profit" },
+      { label: "V75 ✗ (-$1.00)", tone: "danger" },
       { label: "R2: Fires ONLY V75 @ $3.50", tone: "accent" },
-      { label: "V75 WON (+$1.40) -> Cycle Reset", tone: "profit" },
+      { label: "V75 WON (+$1.40) -> Cycle Net +$1.20 -> Reset!", tone: "profit" },
     ],
     cards: [
       {
-        title: "How Cycle Recovery Protects Capital",
-        badge: "Per-Market",
-        tone: "profit",
+        title: "Why Basket Cost Can Jump on Differs (+9.6%)",
+        badge: "Important Math",
+        tone: "accent",
         bullets: [
-          "Markets that WIN in Round 1 pause automatically (`Cycle Won`) for the rest of the cycle.",
-          "Round 2+ fires ONLY lost markets, calculating exact stake = (Market Cum Loss + Target Win) / Payout.",
-          "Once every armed market wins once, the cycle resets back to Base Stake ($1.00).",
+          "On Over 2 (+40%), 1 loss multiplies a single market by ~3.5x ($1 -> $3.50). On Differs (+9.6%), 1 loss multiplies by ~11.4x ($1 -> $11.42) to win back the full $1 + $0.10!",
+          "Because Multi-Market Strike trades up to 10 markets at once, keep Base Stake small ($0.35–$1.00) when using 10 markets with Cycle Recovery.",
         ],
       },
       {
-        title: "Manual vs Auto Run",
-        badge: "Simultaneous",
-        tone: "accent",
+        title: "Locked Controls While Auto Run Is Active",
+        badge: "Anti-Mix Guard",
+        tone: "profit",
         bullets: [
-          "Manual Fires 1 synchronized batch across your checked markets whenever you press Fire.",
-          "Auto Run repeats cycles on your chosen interval until Session TP/SL or Stop.",
+          "While Auto Run is running, Market cards, Contract, Digit Barrier, Stake, and Cycle Recovery are locked so two contracts never mix mid-cycle.",
+          "Click 'Stop Auto Run' anytime if you want to switch contract or digit.",
         ],
       },
     ],
+    safetyRules: [
+      "Remember total exposure = Number of Markets × Base Stake! 10 markets at $1 = $10 per basket (and higher if several markets recover together).",
+      "Start in Demo / Sandbox mode with 3–5 markets and $0.35–$1.00 stake until you see how Cycle Recovery behaves.",
+      "Keep Auto Run Target Profit / Stop Loss enabled so the bot stops automatically if multiple markets hit rare losing streaks at once.",
+    ],
+    tip: "Over 2 (+40%) or Under 7 (+40%) across 5–10 markets with Cycle Recovery ON and Max Steps = 4 is one of the smoothest ways to learn Multi-Market Strike!",
   },
 
   matrixGrid: {
-    title: "Matrix Grid — Cycle Recovery & Auto-Fire Guide",
-    subtitle: "10-Market Rise/Fall or Digits (Safe/High/Max) with exact per-market break-even recovery.",
-    exampleTitle: "Example: Base $2.00 · Rise (+85% = +$1.70) across 10 Markets",
+    title: "Matrix Grid — Complete Beginner Guide",
+    subtitle: "The super-clean 10-market Rise/Fall or Safe/High/Max Digits basket runner with built-in automatic cycle recovery.",
+    simpleAnalogy:
+      "Think of Matrix Grid like planting 10 seeds at the same time. Every seed that grows (WINS) gets put safely in a green basket ('✓ Won'). Any seed that fails (LOSES) turns Red and gets replanted in Round 2 with a bigger stake just big enough to pay back the lost seed AND earn its original profit. Once all 10 are Green, you collect your profit and can start a fresh cycle!",
+    visualKey: "matrix-grid",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Select Markets in the 5×2 Grid (Zone ①)",
+        detail:
+          "All 10 Volatility indices start ON. Click any card to turn it OFF or ON, or click 'All' / 'None'. Fewer markets = smaller total Basket Cost.",
+      },
+      {
+        step: "STEP 2",
+        title: "Pick Rise/Fall OR Digits Mode (Zone ③)",
+        detail:
+          "Want simple up/down? Pick Rise/Fall and choose Rise (▲) or Fall (▼). Want high win rate digits? Pick Digits, choose Over/Under, and tap Safe (90% chance), High (80%), or Max (60%).",
+      },
+      {
+        step: "STEP 3",
+        title: "Set Your Stake Per Trade & Recovery Cap (Zone ④)",
+        detail:
+          "Use - / + to pick Stake Per Trade (e.g. $2.00). Keep Recovery ON and check Max Steps / Market (e.g. 4) so no single market can ever chase losses past your safety limit.",
+      },
+      {
+        step: "STEP 4",
+        title: "Fire Manually OR Flip Auto-Fire ON (Zone ⑤)",
+        detail:
+          "Press the big orange Fire button once to run Round 1, then press again to recover only the red cards. Or flip Auto-Fire ON (3s / 5s / 8s) and Matrix Grid automatically finishes the entire cycle until every armed market wins!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Rise/Fall (CALL / PUT)",
+        badge: "50% · +85% Payout",
+        meaning:
+          "Rise wins if the next tick spot is HIGHER than entry. Fall wins if it is LOWER. Pays ~85% profit (+$1.70 on a $2 stake).",
+        example: "$2 loses -> R2 recovery stake is ($2 + $1.70) ÷ 0.85 = $4.36 (x2.2).",
+      },
+      {
+        term: "Digits: Safe / High / Max",
+        badge: "90% / 80% / 60%",
+        meaning:
+          "Three simple presets with zero digit confusion: Safe = Over 0 / Under 9 (90% win, +7% payout). High = Over 1 / Under 8 (80% win, +22%). Max = Over 3 / Under 6 (60% win, +60%).",
+        example: "Under 9 (Safe) wins on digits 0–8 (only 9 loses!).",
+      },
+      {
+        term: "Green ✓ Won vs Red x2.2 Card",
+        badge: "Visual Status",
+        meaning:
+          "Green card = won this cycle and paused safely (0 risk in Round 2). Red card = lost and waiting for recovery at the stake & multiplier badge shown.",
+        example: "If 7 cards are Green and 3 are Red, Fire button only trades those 3!",
+      },
+      {
+        term: "Recovery Switch & Max Steps / Market",
+        badge: "$5k Safety Cap",
+        meaning:
+          "Automatically calculates exact break-even + profit stake after any market loses. Max Steps resets a market back to Base Stake if it exceeds your chosen limit.",
+        example: "Digits Safe (+7%) jumps ~15x per loss — keep Max Steps at 2 or 3!",
+      },
+      {
+        term: "Auto-Fire Switch (3s / 5s / 8s)",
+        badge: "Auto Cycle",
+        meaning:
+          "Turning Auto-Fire ON fires Round 1 right away, then keeps firing ONLY unrecovered Red markets every 3s, 5s, or 8s until all armed markets turn Green (then Auto-Fire stops!).",
+        example: "Great when you want 1 complete cycle to finish hands-free.",
+      },
+      {
+        term: "All markets won · Start new cycle",
+        badge: "Cycle Complete",
+        meaning:
+          "When all armed markets turn Green, the button turns Green too! Click it to clear the cycle and start a fresh Round 1 at Base Stake.",
+        example: "History table below logs each basket's W–L and net profit.",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: Base $2.00 · Rise (+85% = +$1.70) across 10 Markets",
     exampleStream: [
-      { label: "R1: 10 Markets × $2.00 ($20 Total)", tone: "neutral" },
-      { label: "7 Won (+$11.90) -> Paused ✓", tone: "profit" },
-      { label: "3 Lost (-$6.00)", tone: "danger" },
-      { label: "R2: Fires ONLY 3 Lost @ $4.36 ea", tone: "accent" },
-      { label: "All 3 Win -> Net +$17.00 Cycle Profit!", tone: "profit" },
+      { label: "R1: 10 Markets × $2.00 ($20.00 Cost)", tone: "neutral" },
+      { label: "7 Won (+$11.90) -> Green ✓ Paused", tone: "profit" },
+      { label: "3 Lost (-$6.00) -> Red $4.36 (x2.2)", tone: "danger" },
+      { label: "R2: Fires ONLY 3 Red × $4.36 ($13.08)", tone: "accent" },
+      { label: "All 3 Win (+$11.12) -> Cycle Total +$17.02!", tone: "profit" },
     ],
     cards: [
       {
-        title: "Rise/Fall vs Digits (Safe / High / Max)",
-        badge: "Exact Formula",
+        title: "Rise/Fall vs Digits Safe — Which Should Beginners Pick?",
+        badge: "Comparison",
         tone: "accent",
         bullets: [
-          "Rise/Fall pays ~85% (+$1.70 per $2). Digits Safe (Over 0 / Under 9 = 90%) pays ~7%; High = 22%; Max = 60%.",
-          "Recovery formula: (Market Cum Loss + Target Win) ÷ Payout Rate, safely capped by Max Steps / Market and $5,000.",
+          "Rise/Fall (+85%) only multiplies by ~2.2x after a loss ($2 -> $4.36 -> $9.49), so 3–4 recovery steps stay comfortable.",
+          "Digits Safe (90% win, +7% payout) wins 9 out of 10 times immediately, BUT the rare 10% loss multiplies steeply (~15x: $2 -> $30.58 -> $467.43) — use smaller stakes ($0.35–$1.00) or pick High/Max!",
         ],
       },
       {
-        title: "Won Markets Stay Paused",
-        badge: "Safe Cycle",
+        title: "No Stop-Loss Clutter, But Built-In Locks",
+        badge: "Clean UI",
         tone: "profit",
         bullets: [
-          "Already-won markets show green `✓ Won` and skip Round 2+ so they never risk losing back profits mid-recovery.",
-          "Auto-Fire stops automatically once all armed markets win their cycle.",
+          "Matrix Grid keeps only Stake + Recovery + Auto-Fire so you can launch in seconds.",
+          "While Auto-Fire is active, Trade Type, Mode, Stake, and Markets stay locked so mid-cycle math never mixes.",
         ],
       },
     ],
-    tip: "Digits Safe (7% payout) scales steeply on rare losses (~15x per step); keep Max Steps at 2–3 or start with $0.35–$2.00 base!",
+    safetyRules: [
+      "Always check 'Basket Cost' before clicking Fire: 10 markets × $2 = $20 upfront in Round 1.",
+      "On Digits Safe (+7% payout), NEVER set Max Steps high unless you understand ~15x scaling ($2 -> $30.58 -> $467.43 -> $5,000 limit).",
+      "Test in Demo / Sandbox mode first to watch how Green cards pause and Red cards recover.",
+    ],
+    tip: "Try Rise/Fall with $0.50–$1.00 Stake, Recovery ON, Max Steps = 4, and Auto-Fire (5s) in Demo to see a full 10-market cycle finish in 10–15 seconds!",
   },
 
   quickDigitPad: {

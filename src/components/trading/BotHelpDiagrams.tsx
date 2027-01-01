@@ -1,12 +1,35 @@
 "use client";
 
-import { Bot, Flame, MousePointerClick, Radar, ShieldCheck, Zap } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  CheckSquare,
+  Flame,
+  Grid3X3,
+  Hash,
+  Layers,
+  MousePointerClick,
+  Play,
+  Radar,
+  RefreshCw,
+  Shield,
+  ShieldCheck,
+  TrendingUp,
+  Zap,
+} from "lucide-react";
 
-export type HelpVisualKey = "digit-pulse";
+export type HelpVisualKey = "digit-pulse" | "multi-strike" | "matrix-grid";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
     return <DigitPulseVisualDiagram />;
+  }
+  if (visualKey === "multi-strike") {
+    return <MultiStrikeVisualDiagram />;
+  }
+  if (visualKey === "matrix-grid") {
+    return <MatrixGridVisualDiagram />;
   }
   return null;
 }
@@ -325,3 +348,457 @@ function DigitPulseVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Multi-Market Strike workspace
+ * showing the 10-market basket grid, Cycle Recovery card states, and Auto Run controls.
+ */
+function MultiStrikeVisualDiagram() {
+  const sampleCards = [
+    { name: "Vol 100 (1s)", state: "won" as const, stake: "$1.00", wl: "1W·0L" },
+    { name: "Vol 75 (1s)", state: "recover" as const, stake: "$3.50", mult: "x3.5", wl: "0W·1L" },
+    { name: "Vol 50 (1s)", state: "won" as const, stake: "$1.00", wl: "1W·0L" },
+    { name: "Vol 25 (1s)", state: "won" as const, stake: "$1.00", wl: "1W·0L" },
+    { name: "Vol 10 (1s)", state: "off" as const, stake: "$1.00", wl: "Off" },
+  ];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Multi-Market Strike Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: Market Cards Grid + Cycle States */}
+        <div
+          className="space-y-3 rounded-xl border p-3 lg:col-span-7"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                1
+              </span>
+              <strong>① 10-Market Basket Cards</strong>
+              <span className="rounded border px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                9/10 Armed
+              </span>
+            </div>
+            <span className="text-[10px] text-[var(--ti-text-secondary)]">
+              Click any card to turn that market ON / OFF
+            </span>
+          </div>
+
+          {/* Mini 5-card strip showing Won, Recovery, Unselected */}
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            {sampleCards.map((c) => (
+              <div
+                key={c.name}
+                className="flex flex-col justify-between gap-1 rounded-lg border p-2 text-[9.5px]"
+                style={
+                  c.state === "won"
+                    ? {
+                        borderColor: "var(--ti-profit)",
+                        backgroundColor: "var(--ti-profit-soft)",
+                      }
+                    : c.state === "recover"
+                      ? {
+                          borderColor: "var(--ti-danger)",
+                          backgroundColor: "var(--ti-danger-soft)",
+                        }
+                      : {
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                          opacity: 0.55,
+                        }
+                }
+              >
+                <div className="flex items-center gap-1 font-extrabold truncate">
+                  <CheckSquare
+                    className="h-3 w-3 shrink-0"
+                    style={{
+                      color:
+                        c.state === "won"
+                          ? "var(--ti-profit)"
+                          : c.state === "recover"
+                            ? "#FF5416"
+                            : "var(--ti-text-muted)",
+                    }}
+                  />
+                  <span className="truncate">{c.name}</span>
+                </div>
+                <div className="flex items-center justify-between font-mono-num font-bold pt-1">
+                  {c.state === "won" ? (
+                    <span className="text-[var(--ti-profit)]">&#10003; Won</span>
+                  ) : (
+                    <span className="flex items-center gap-0.5">
+                      {c.stake}
+                      {c.mult && (
+                        <span
+                          className="rounded px-1 text-[8px] font-black"
+                          style={{
+                            backgroundColor: "var(--ti-danger-soft)",
+                            color: "var(--ti-danger)",
+                          }}
+                        >
+                          {c.mult}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="text-[var(--ti-text-muted)]">{c.wl}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5 text-[10px] leading-snug space-y-1 text-[var(--ti-text-secondary)]"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-bold text-[var(--ti-text-primary)]">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                2
+              </span>
+              <span>② What Card Colors Mean in Cycle Recovery:</span>
+            </div>
+            <p>
+              &bull; <strong className="text-[var(--ti-profit)]">Green (&#10003; Won):</strong> Already won in this round! It <strong>pauses &amp; skips Round 2</strong> so you keep its profit safe.
+            </p>
+            <p>
+              &bull; <strong className="text-[var(--ti-danger)]">Red ($3.50 x3.5):</strong> Lost last round! Only red markets fire again in Round 2 with the exact stake needed to recover + win profit.
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Basket Execution Controls */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-5"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                3
+              </span>
+              <strong>③ Manual vs Auto Run</strong>
+            </div>
+            <div
+              className="inline-flex rounded-lg border p-0.5 text-[9.5px] font-bold"
+              style={{
+                borderColor: "var(--ti-border-subtle)",
+                backgroundColor: "var(--ti-bg-elevated)",
+              }}
+            >
+              <span className="px-2 py-0.5 text-[var(--ti-text-secondary)]">Manual</span>
+              <span className="rounded bg-[#FF5416] px-2 py-0.5 text-white">Auto Run</span>
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] space-y-1.5"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center justify-between font-bold">
+              <span>Contract: Over &middot; Stake: $1</span>
+              <span className="font-mono-num text-[#FF5416]">Over 2 · +40%</span>
+            </div>
+            <div className="grid grid-cols-5 gap-1 font-mono-num text-[9.5px] font-extrabold text-center">
+              {[0, 1, 2, 3, 4].map((d) => (
+                <span
+                  key={d}
+                  className={`rounded border py-0.5 ${
+                    d === 2 ? "border-[#FF5416] bg-[#FF5416] text-white" : ""
+                  }`}
+                  style={
+                    d === 2
+                      ? undefined
+                      : { borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }
+                  }
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                4
+              </span>
+              <RefreshCw className="h-3 w-3 text-[#FF5416]" />
+              <span>④ Cycle Recovery + Max Steps Cap</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              When ON, lost markets automatically recover next round up to your <strong>Max Steps / Market</strong> safety cap.
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <Play className="h-3 w-3 text-[#FF5416]" />
+              <span>⑤ Basket Cost &amp; Fire / Auto Start</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Shows exact total cost for ONLY the ready markets (e.g. 1 market × $3.50 = <strong>$3.50</strong>). Auto Run loops new cycles every 3s/5s/8s until Target Profit or Stop Loss!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Annotated screenshot-style UI map of the Matrix Grid workspace
+ * highlighting Rise/Fall arrows, Digits Safe/High/Max, Recovery cards, and Auto-Fire.
+ */
+function MatrixGridVisualDiagram() {
+  const gridCards = [
+    { name: "Vol 10 (1s)", state: "won" as const, stake: "$2.00", wl: "1W · 0L", dir: "up" as const },
+    { name: "Vol 25 (1s)", state: "recover" as const, stake: "$4.36", mult: "x2.2", wl: "0W · 1L", dir: "down" as const },
+    { name: "Vol 50 (1s)", state: "won" as const, stake: "$2.00", wl: "1W · 0L", dir: "up" as const },
+    { name: "Vol 75 (1s)", state: "ready" as const, stake: "$2.00", wl: "No trades", dir: "up" as const },
+    { name: "Vol 100 (1s)", state: "off" as const, stake: "$2.00", wl: "Off", dir: "down" as const },
+  ];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Grid3X3 className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Matrix Grid Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: 5x2 Market Cards */}
+        <div
+          className="space-y-3 rounded-xl border p-3 lg:col-span-7"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                1
+              </span>
+              <strong>① 10 Live Market Cards (All / None)</strong>
+            </div>
+            <span className="text-[10px] text-[var(--ti-text-secondary)]">
+              Shows ▲/▼ arrows (Rise/Fall) OR 0–9 digits (Digits)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            {gridCards.map((c) => (
+              <div
+                key={c.name}
+                className="flex flex-col justify-between gap-1.5 rounded-lg border p-2 text-[9.5px]"
+                style={
+                  c.state === "won"
+                    ? {
+                        borderColor: "var(--ti-profit)",
+                        backgroundColor: "var(--ti-profit-soft)",
+                      }
+                    : c.state === "recover"
+                      ? {
+                          borderColor: "var(--ti-danger)",
+                          backgroundColor: "var(--ti-danger-soft)",
+                        }
+                      : {
+                          borderColor: "var(--ti-border-subtle)",
+                          backgroundColor: "var(--ti-bg-elevated)",
+                          opacity: c.state === "off" ? 0.55 : 1,
+                        }
+                }
+              >
+                <div className="flex items-center justify-between gap-1 font-extrabold">
+                  <span className="truncate">{c.name}</span>
+                  {c.dir === "up" ? (
+                    <ArrowUp className="h-3 w-3 shrink-0 text-[var(--ti-profit)]" />
+                  ) : (
+                    <ArrowDown className="h-3 w-3 shrink-0 text-[var(--ti-danger)]" />
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  {c.mult && (
+                    <span className="rounded-full bg-[#EF4444] px-1.5 py-0.5 font-mono-num text-[8px] font-black text-white">
+                      {c.mult}
+                    </span>
+                  )}
+                  <span className="font-mono-num text-[8.5px] text-[var(--ti-text-muted)]">
+                    {c.wl}
+                  </span>
+                </div>
+                <div className="border-t pt-1 font-mono-num font-extrabold" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                  {c.state === "won" ? (
+                    <span className="text-[var(--ti-profit)]">&#10003; Won</span>
+                  ) : (
+                    <span>{c.stake}</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5 text-[10px] leading-snug space-y-1 text-[var(--ti-text-secondary)]"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-bold text-[var(--ti-text-primary)]">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                2
+              </span>
+              <span>② Why Some Cards Turn Green &amp; Others Turn Red:</span>
+            </div>
+            <p>
+              &bull; <strong className="text-[var(--ti-profit)]">Green (&#10003; Won):</strong> That market already won in this cycle! It sleeps safely until every other red card wins too.
+            </p>
+            <p>
+              &bull; <strong className="text-[var(--ti-danger)]">Red ($4.36 · x2.2):</strong> That market lost! Next fire ONLY trades red cards with the exact recovery stake needed.
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Clean Basket Control */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-5"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10.5px]">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                3
+              </span>
+              <strong>③ Trade Type + Direction + Mode</strong>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[9.5px] font-extrabold">
+              <div className="flex items-center justify-center gap-1 rounded-lg bg-[#FF5416] py-1 text-white">
+                <TrendingUp className="h-3 w-3" /> Rise / Fall
+              </div>
+              <div
+                className="flex items-center justify-center gap-1 rounded-lg border py-1 text-[var(--ti-text-secondary)]"
+                style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-elevated)" }}
+              >
+                <Hash className="h-3 w-3" /> Digits (Over/Under)
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1 text-[9px] font-bold text-center">
+              <div className="rounded bg-[#FF5416]/15 py-1 text-[#FF5416] flex items-center justify-center gap-1">
+                <Shield className="h-2.5 w-2.5" /> Safe 90%
+              </div>
+              <div className="rounded border py-1 text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                High 80%
+              </div>
+              <div className="rounded border py-1 text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Max 60%
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                4
+              </span>
+              <RefreshCw className="h-3 w-3 text-[#FF5416]" />
+              <span>④ Stake + Automatic Recovery + Max Steps</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Just enter <strong>Stake Per Trade</strong> ($2). No manual multiplier or stop-loss clutter — Matrix Grid calculates exact recovery automatically (capped safely by Max Steps / Market).
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <Zap className="h-3 w-3 text-[#FF5416]" />
+              <span>⑤ Auto-Fire vs Manual Fire CTA</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Turn <strong>Auto-Fire ON (3s / 5s / 8s)</strong> to finish the cycle hands-free, or click <strong>Fire</strong> yourself until all markets turn green!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
