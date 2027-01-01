@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   Bot,
@@ -30,7 +31,8 @@ export type HelpVisualKey =
   | "matrix-grid"
   | "quick-digit-pad"
   | "precision-strike"
-  | "twin-execution";
+  | "twin-execution"
+  | "growth-engine";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -50,6 +52,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "twin-execution") {
     return <TwinExecutionVisualDiagram />;
+  }
+  if (visualKey === "growth-engine") {
+    return <GrowthEngineVisualDiagram />;
   }
   return null;
 }
@@ -1438,6 +1443,230 @@ function TwinExecutionVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Growth Engine (Accumulator) workspace
+ * showing Growth Rate 1%-5%, Ticks Needed, Real-Time Safe Corridor Chart, and Breach Streaks.
+ */
+function GrowthEngineVisualDiagram() {
+  const streakSamples = [
+    { len: 18, ok: true },
+    { len: 2, ok: false },
+    { len: 9, ok: true },
+    { len: 14, ok: true },
+    { len: 3, ok: false },
+    { len: 22, ok: true },
+    { len: 7, ok: true },
+    { len: 11, ok: true },
+  ];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Growth Engine Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      {/* Main 2 Columns: Controls LEFT + Charts RIGHT (matches real layout) */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: Ticket Controls */}
+        <div
+          className="space-y-2 rounded-xl border p-3 lg:col-span-5 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                1
+              </span>
+              <span>① Growth Rate (1%–5%) &amp; Take Profit</span>
+            </div>
+            <div className="grid grid-cols-5 gap-1 font-mono-num text-[9.5px] font-extrabold text-center">
+              {[1, 2, 3, 4, 5].map((r) => (
+                <span
+                  key={r}
+                  className={`rounded-md border py-1 ${
+                    r === 3 ? "border-[#FF5416] bg-[#FF5416] text-white" : ""
+                  }`}
+                  style={
+                    r === 3
+                      ? undefined
+                      : { borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-elevated)" }
+                  }
+                >
+                  {r}%
+                </span>
+              ))}
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Smaller % (1–2%) = <strong>WIDER safe tunnel</strong>. Larger % (4–5%) = faster growth, narrower tunnel!
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                2
+              </span>
+              <span>② Ticks Needed · Win Chance · Payout</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1 font-mono-num text-center text-[9.5px] font-bold">
+              <div className="rounded border py-1" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Ticks: <strong>4</strong>
+              </div>
+              <div className="rounded border py-1 text-[var(--ti-profit)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Win: <strong>90%</strong>
+              </div>
+              <div className="rounded border py-1" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                Pay: <strong>$1.13</strong>
+              </div>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Automatically sells at your Take Profit / Ticks Needed on live Deriv!
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                3
+              </span>
+              <Flame className="h-3 w-3 text-[#FF5416]" />
+              <span>③ Auto Bot Entry Timing &amp; Recovery</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Choose <strong>Straight away</strong>, <strong>Right after a barrier breach</strong>, or <strong>After 3+ safe ticks</strong> — plus auto-suggested Martingale &amp; TP/SL!
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Spot Corridor Chart + Streak Bars */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-7 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                  4
+                </span>
+                <span>④ Real-Time Spot Corridor &amp; Breach Dots</span>
+              </div>
+              <span className="text-[var(--ti-text-muted)] font-mono-num">Blue Gate = Safe · Red Dot = Knockout</span>
+            </div>
+            <div
+              className="rounded-lg border p-2"
+              style={{
+                borderColor: "var(--ti-border-subtle)",
+                backgroundColor: "var(--ti-bg-elevated)",
+              }}
+            >
+              <svg viewBox="0 0 360 95" className="h-20 w-full">
+                {[30, 68, 106, 144, 182, 220, 258, 296].map((x, idx) => {
+                  const isBreach = idx === 4;
+                  const yBase = isBreach ? 48 : 50 + ((idx % 3) - 1) * 4;
+                  return (
+                    <g key={x}>
+                      <line
+                        x1={x}
+                        y1={yBase - 18}
+                        x2={x}
+                        y2={yBase + 18}
+                        stroke={isBreach ? "#EF4444" : "#38BDF8"}
+                        strokeWidth={isBreach ? "2" : "1.3"}
+                      />
+                      <line x1={x - 3} y1={yBase - 18} x2={x + 3} y2={yBase - 18} stroke={isBreach ? "#EF4444" : "#38BDF8"} />
+                      <line x1={x - 3} y1={yBase + 18} x2={x + 3} y2={yBase + 18} stroke={isBreach ? "#EF4444" : "#38BDF8"} />
+                    </g>
+                  );
+                })}
+                <path
+                  d="M30,50 L68,46 L106,54 L144,48 L182,22 L220,44 L258,49 L296,51"
+                  fill="none"
+                  stroke="#FF5416"
+                  strokeWidth="2.2"
+                />
+                <circle cx="182" cy="22" r="3.8" fill="#EF4444" stroke="#ffffff" strokeWidth="1.2" />
+                <rect x="296" y="33" width="32" height="36" rx="3" fill="#FF5416" fillOpacity="0.14" stroke="#FF5416" strokeDasharray="3 2" />
+                <circle cx="296" cy="51" r="4" fill="#FF5416" stroke="#ffffff" strokeWidth="1.2" />
+              </svg>
+              <p className="text-center text-[9.5px] text-[var(--ti-text-secondary)]">
+                Every tick price stays INSIDE the blue vertical gate, your money grows by +3%! Touching outside = Red Breach dot (-stake).
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1.5"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                  5
+                </span>
+                <Activity className="h-3 w-3 text-[#FF5416]" />
+                <span>⑤ Streaks Between Breaches (Enough for TP?)</span>
+              </div>
+              <span className="text-[9.5px] font-bold text-[var(--ti-profit)]">Green = Survived Long Enough!</span>
+            </div>
+            <div className="flex h-10 items-end gap-1 rounded border p-1.5" style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}>
+              {streakSamples.map((s, idx) => (
+                <div
+                  key={idx}
+                  className="flex-1 rounded-t-sm"
+                  style={{
+                    height: `${Math.min(100, s.len * 4.5)}%`,
+                    backgroundColor: s.ok ? "#22C55E" : "#EF4444",
+                  }}
+                />
+              ))}
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Lots of tall <strong>Green bars</strong> means the market usually survives longer than your <strong>Ticks Needed</strong> — great time to trade!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 

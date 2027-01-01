@@ -773,37 +773,114 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   growthEngine: {
-    title: "Growth Engine — Deriv Accumulator Compounding",
-    subtitle: "Compounds stake by 1%–5% every tick spot stays inside the dynamic upper/lower corridor.",
-    exampleTitle: "Example: $10.00 Stake · 3% Growth Rate · Target +$1.25 (4 Ticks)",
+    title: "Growth Engine — Complete Beginner Guide (Deriv Accumulator)",
+    subtitle: "Grow your stake automatically by 1%–5% on EVERY calm tick inside the tunnel — and auto-sell at your Take Profit!",
+    simpleAnalogy:
+      "Imagine walking across a narrow glowing bridge while collecting coins (+3% per step!). On every step (tick) where the price stays safely inside the bridge walls, your money grows bigger! If you set Take Profit = 4 steps (ticks), the bot steps off safely and pockets the profit! You ONLY lose if a huge sudden spike knocks the price outside the bridge walls before those 4 steps finish.",
+    visualKey: "growth-engine",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Pick a Volatility Market & Watch Streaks (Zone ④ & ⑤)",
+        detail:
+          "Pick Vol 1s, Vol 2s, or Jump (e.g. Vol 100 (1s)). Look at the 'Streaks Between Breaches' green bars at the bottom right — lots of tall Green bars means price stays calm inside the walls!",
+      },
+      {
+        step: "STEP 2",
+        title: "Choose Stake & Growth Rate 1%–5% (Zone ①)",
+        detail:
+          "Set Stake ($1.00 or $10.00) and pick Growth Rate 1% to 5%. Smaller rates (1%–2%) give WIDER safer walls; higher rates (4%–5%) grow faster per tick but have narrower walls.",
+      },
+      {
+        step: "STEP 3",
+        title: "Set Take Profit Per Trade & Check Readout (Zone ②)",
+        detail:
+          "Type Take Profit per trade or click a quick % chip (e.g. 10% = $0.10 on $1). Watch 'Ticks Needed' (e.g. 4 ticks) and 'Win Chance' (e.g. 90%) update live!",
+      },
+      {
+        step: "STEP 4",
+        title: "Buy Manual OR Configure Auto Bot Entry & Recovery (Zone ③)",
+        detail:
+          "Press 'Buy Accumulator' for 1 trade, or switch to 'Auto Bot', pick Entry Condition (Straight, After Breach, or 3+ Safe Ticks), check Auto-Match Recovery + TP/SL, and press Launch Auto Growth Engine!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Growth Rate (1% / 2% / 3% / 4% / 5%)",
+        badge: "Tunnel Width",
+        meaning:
+          "Sets how fast your stake compounds each tick inside the corridor. 1% has the widest safety tunnel (~98.8% survival/tick); 5% has the tightest tunnel (~95.4% survival/tick).",
+        example: "$10 at 3% grows: $10.30 -> $10.61 -> $10.93 -> $11.26 (+12.6% in 4 ticks)!",
+      },
+      {
+        term: "Take Profit Per Trade (5%–100% chips)",
+        badge: "Auto-Exit Target",
+        meaning:
+          "Tells the bot WHEN to cash out your profit and exit safely before a knockout spike happens! Smaller targets need fewer ticks and win much more often.",
+        example: "10% chip on $1 stake = exits around 4 ticks with +$0.13 profit.",
+      },
+      {
+        term: "Entry Conditions (3 Smart Filters)",
+        badge: "Auto Bot Timing",
+        meaning:
+          "Straight away enters nonstop. 'Right after a barrier breach' waits for a Red spike first, then enters the calm rebound! 'After 3+ safe ticks' confirms calm market movement before entering.",
+        example: "'After a barrier breach' avoids jumping right into an active spike.",
+      },
+      {
+        term: "Auto-Match Multiplier + Warning",
+        badge: "Exact Recovery",
+        meaning:
+          "Because 10% profit per trade needs ~×8.97 multiplier to recover a full -100% knockout loss in 1 win, Growth Engine computes the EXACT multiplier for your Growth Rate & Ticks Needed automatically!",
+        example: "If you type a smaller multiplier (like ×2), a warning tells you the uncovered shortfall.",
+      },
+      {
+        term: "Tick Stress vs Barrier Meter",
+        badge: "Danger Gauge",
+        meaning:
+          "Shows how close the latest tick jump came to touching the 100% Breach Line (Blue = calm, Amber >=70% = close call, Red = breached!).",
+        example: "Watch for mostly Blue bars before pressing Manual Buy.",
+      },
+      {
+        term: "Streaks Between Breaches",
+        badge: "Survival Chart",
+        meaning:
+          "Every Green bar is a streak that survived long enough for your Take Profit! Every Red bar breached early. Median Streak tells you the typical safe run length.",
+        example: "If Ticks Needed = 4 and Median Streak = 20, conditions are favorable!",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: $10.00 Stake · 3% Growth Rate · Target +$1.25 (Needs 4 Ticks)",
     exampleStream: [
-      { label: "T1: $10.30", tone: "neutral" },
-      { label: "T2: $10.61", tone: "neutral" },
-      { label: "T3: $10.93", tone: "neutral" },
-      { label: "T4: $11.26 (+$1.26) -> Auto-Sell!", tone: "profit" },
-      { label: "Barrier Touched Before Exit -> -$10.00", tone: "danger" },
+      { label: "Tick 1 Inside: $10.30", tone: "neutral" },
+      { label: "Tick 2 Inside: $10.61", tone: "neutral" },
+      { label: "Tick 3 Inside: $10.93", tone: "neutral" },
+      { label: "Tick 4 Inside: $11.26 (+$1.26) -> Auto-Sells!", tone: "profit" },
+      { label: "Spike Hits Wall Before Tick 4 -> -$10.00 Loss", tone: "danger" },
     ],
     cards: [
       {
-        title: "Growth Rate vs Barrier Width",
-        badge: "1% – 5%",
-        tone: "accent",
+        title: "Live Auto-Sell Target Sent Straight to Deriv",
+        badge: "End-to-End Protected",
+        tone: "profit",
         bullets: [
-          "1%–2% gives a WIDER corridor (higher tick survival, slower growth).",
-          "4%–5% gives a NARROWER corridor (faster growth, higher knockout risk).",
-          "Suggested Martingale Multiplier auto-adjusts to your Growth Rate & Target Profit per trade!",
+          "Both Manual Buy and Auto Growth Engine pass your exact Target Profit & Ticks Needed directly to the backend so live Deriv Accumulators exit automatically instead of running forever.",
+          "Stopping Auto Bot resets Session Target Profit ($5) and Stop Loss ($20) cleanly back to defaults.",
         ],
       },
       {
-        title: "Entry Timing Filters",
-        badge: "3 Modes",
-        tone: "profit",
+        title: "$5,000 Deriv Cap & High-Depth Warning",
+        badge: "Headroom Guard",
+        tone: "accent",
         bullets: [
-          "Straight: Enters continuously.",
-          "After Breach: Waits for a barrier knockout spike before entering the calmer rebound.",
-          "3-Tick Streak: Confirms 3 calm inside-corridor ticks before committing stake.",
+          "Small TP/trade (like 10%) creates a large recovery multiplier (~×9 to ×11). Check '$5k Max: Xst' next to Max Steps before launching!",
+          "If Max Steps hits 0 headroom because Base Stake is too high, lower Base Stake or switch 'After a Loss' to Fixed.",
         ],
       },
     ],
+    safetyRules: [
+      "Keep 'Take Profit per trade' modest (10%–25%, i.e., 4–8 Ticks Needed) so the market doesn't have to survive 30 ticks without a spike.",
+      "Because an Accumulator loss loses 100% of that trade's stake while a short target wins +12% to +25%, recovery steps jump ~×5 to ×10! Start with $0.35–$1.00 Stake and Max Steps = 2–3.",
+      "Test in Demo / Sandbox mode first while watching 'Enough for TP' (e.g. 28 of 35 streaks).",
+    ],
+    tip: "Try Vol 100 (1s) with $1.00 Stake, 2% or 3% Growth Rate, 10% Take Profit per trade (~4 ticks), and Entry = 'Right after a barrier breach' in Demo!",
   },
 };
