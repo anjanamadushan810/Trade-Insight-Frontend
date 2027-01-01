@@ -22,6 +22,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Target,
   TrendingUp,
   Zap,
 } from "lucide-react";
@@ -34,7 +35,8 @@ export type HelpVisualKey =
   | "precision-strike"
   | "twin-execution"
   | "growth-engine"
-  | "strategy-vault";
+  | "strategy-vault"
+  | "precision-classic";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -60,6 +62,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "strategy-vault") {
     return <StrategyVaultVisualDiagram />;
+  }
+  if (visualKey === "precision-classic") {
+    return <PrecisionClassicVisualDiagram />;
   }
   return null;
 }
@@ -1881,6 +1886,184 @@ function StrategyVaultVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Precision Classic workspace
+ * showcasing the 9 pre-built Strategy Profile recipes and Bot Execution Console.
+ */
+function PrecisionClassicVisualDiagram() {
+  const sampleProfiles = [
+    { name: "1. Differs Shield", risk: "LOW", tag: "DIGITDIFF 4 · fixed", active: false },
+    { name: "2. Even/Odd Flow", risk: "MED", tag: "DIGITEVEN · martingale", active: false },
+    { name: "3. Over 2 Steady", risk: "LOW", tag: "DIGITOVER 2 · martingale", active: true },
+    { name: "4. Under 7 Steady", risk: "LOW", tag: "DIGITUNDER 7 · martingale", active: false },
+    { name: "5. Rise Trend Rider", risk: "MED", tag: "CALL · anti_mart (1.8×)", active: false },
+    { name: "8. Match Sniper", risk: "HIGH", tag: "DIGITMATCH 7 · fixed", active: false },
+  ];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Target className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Precision Classic Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: 9 Pre-Built Strategy Recipes */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-7 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                1
+              </span>
+              <span>① 9 Ready-Made Strategy Profiles (Low / Medium / High)</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {sampleProfiles.map((p) => (
+              <div
+                key={p.name}
+                className="rounded-lg border p-2 space-y-1"
+                style={
+                  p.active
+                    ? {
+                        borderColor: "#FF5416",
+                        backgroundColor: "var(--ti-accent-glow)",
+                      }
+                    : {
+                        borderColor: "var(--ti-border-subtle)",
+                        backgroundColor: "var(--ti-bg-elevated)",
+                      }
+                }
+              >
+                <div className="flex items-center justify-between gap-1 font-extrabold">
+                  <span className="truncate">{p.name}</span>
+                  <span
+                    className={`rounded px-1 text-[8px] font-bold ${
+                      p.risk === "LOW"
+                        ? "bg-[#22C55E]/15 text-[var(--ti-profit)]"
+                        : p.risk === "HIGH"
+                          ? "bg-[#EF4444]/15 text-[var(--ti-danger)]"
+                          : "bg-[#F59E0B]/15 text-[#D97706]"
+                    }`}
+                  >
+                    {p.risk}
+                  </span>
+                </div>
+                <span className="block font-mono-num text-[8.5px] font-semibold text-[#FF5416] truncate">
+                  {p.tag}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="rounded-lg border p-2 text-[10px] leading-snug text-[var(--ti-text-secondary)]"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-bold text-[var(--ti-text-primary)]">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                2
+              </span>
+              <span>② Instant Recipe Loader (Locks While Bot Runs):</span>
+            </div>
+            <p className="mt-0.5">
+              Clicking any profile automatically fills Contract, Barrier, Recovery style, and Max Steps on the right! Cards lock safely while running.
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Bot Execution & Risk Console */}
+        <div
+          className="space-y-2 rounded-xl border p-3 lg:col-span-5 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                3
+              </span>
+              <span>③ Market, Strategy &amp; Target Digit (Editable!)</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Pick Market + Strategy, or freely edit <strong>Target Digit (0–9)</strong> &amp; Ticks (auto-enforces 1–10t for Digits).
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                4
+              </span>
+              <span>④ Stake, TP/SL ($10 Auto-Reset) &amp; Money Mgmt</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Choose <strong>Same Stake</strong>, <strong>Martingale</strong> (with Auto-Match &amp; $5k Step Cap), or <strong>Anti-Mart</strong> (keeps 1.8× trend multiplier!).
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <Play className="h-3 w-3 text-[#FF5416]" />
+              <span>⑤ Run / Pause / Stop Bot</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Press <strong>Run Precision Classic Bot</strong>! Watch live progress toward Target Profit, and Pause or Stop anytime.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 

@@ -117,7 +117,7 @@ function PrecisionStrategyInner({ mode }: { mode: Exclude<BotMode, "strategy-vau
                   <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
                     {info.badge}
                   </span>
-                  <HelpTipButton topic={BOT_HELP_TOPICS.precisionClassic} label="Guide" />
+                  <HelpTipButton topic={BOT_HELP_TOPICS.precisionClassic} label="How it works" />
                 </div>
                 <p className="text-xs text-[var(--ti-text-secondary)]">{info.subtitle}</p>
               </div>

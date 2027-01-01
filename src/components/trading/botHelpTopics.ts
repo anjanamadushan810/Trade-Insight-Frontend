@@ -710,33 +710,114 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   precisionClassic: {
-    title: "Precision Classic — Curated Strategy Runner",
-    subtitle: "Run any of 9 pre-tuned digit or Rise/Fall templates with backend-enforced Martingale caps.",
-    exampleTitle: "Example: Over 2 Steady ($1 Base · +40% Payout · Suggested ×3.50)",
+    title: "Precision Classic — Complete Beginner Guide",
+    subtitle: "9 ready-made 'cookbook' trading strategies (Low, Medium & High Risk) you can load with 1 click and run automatically.",
+    simpleAnalogy:
+      "Think of Precision Classic like a recipe book with 9 chef-tested meals already measured for you! Instead of building a complicated pattern from scratch, you just click a recipe card on the left (like '3. Over 2 Steady' for safe 70% wins, or '5. Rise Trend Rider' to ride winning streaks), check your Stake and Target Profit on the right, and press Run!",
+    visualKey: "precision-classic",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Click Any of the 9 Strategy Profiles (Zone ① & ②)",
+        detail:
+          "Start with a green LOW-risk card like '3. Over 2 Steady' (70% win chance), '4. Under 7 Steady' (70%), or '1. Differs Shield' (90% win chance, no Martingale). Clicking a card fills the settings automatically.",
+      },
+      {
+        step: "STEP 2",
+        title: "Pick Your Market & Customize Digit if Desired (Zone ③)",
+        detail:
+          "Choose a market from the dropdown (e.g. Volatility 100 (1s)). Want Over 1 instead of Over 2? You can freely change Target Digit (0–9) and Ticks (1–10t for Digits; Sec/Min also work for Rise/Fall!).",
+      },
+      {
+        step: "STEP 3",
+        title: "Set Stake, Target Profit, Stop Loss & Recovery (Zone ④)",
+        detail:
+          "Check Base Stake ($1.00), Target Profit ($10), and Stop Loss ($10). Keep Auto-Match Multiplier ON for Martingale presets, or use Anti-Martingale (1.8×) on Rise/Fall Trend Riders!",
+      },
+      {
+        step: "STEP 4",
+        title: "Run, Pause, or Stop Anytime (Zone ⑤)",
+        detail:
+          "Press 'Run Precision Classic Bot'. A live bar shows your progress toward Target Profit. You can Pause or Stop anytime — and once stopped/completed, TP & SL safely reset back to $10!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "LOW Risk Recipes (#1, #3, #4)",
+        badge: "Beginner Friendly",
+        meaning:
+          "1. Differs Shield (Fixed stake, 90% win). 3. Over 2 Steady (wins on 3–9 = 70%!). 4. Under 7 Steady (wins on 0–6 = 70%!). Great steady win rates!",
+        example: "Over 2 Steady ($1 Base) wins +$0.40 on digits 3–9.",
+      },
+      {
+        term: "MEDIUM Risk Recipes (#2, #5, #6, #7)",
+        badge: "Balanced Flow",
+        meaning:
+          "2. Even/Odd Flow (+95%, Martingale). 5 & 6. Rise/Fall Trend Rider (5-tick UP/DOWN using Anti-Martingale 1.8× to grow wins!). 7. Over 4 Balanced (50/50).",
+        example: "Rise Trend Rider scales stake 1.8× ONLY when winning!",
+      },
+      {
+        term: "HIGH Risk Recipes (#8, #9)",
+        badge: "High Payout / Fast",
+        meaning:
+          "8. Match Sniper (~+800% huge payout when digit 7 hits, Fixed stake). 9. Odd Scalper Pro (rapid 1-tick Odd with 6-step Martingale cap).",
+        example: "Match Sniper $1 wins ~$8.00 when digit 7 lands!",
+      },
+      {
+        term: "Fixed vs Martingale vs Anti-Martingale",
+        badge: "Money Rules",
+        meaning:
+          "Fixed = never changes stake. Martingale = raises stake after a LOSS to recover everything on 1 win. Anti-Martingale = raises stake after a WIN to ride lucky streaks!",
+        example: "Anti-Mart loses at most your Base Stake ($1) if a streak ends.",
+      },
+      {
+        term: "Locked While Running Protection",
+        badge: "Zero Mix-Up",
+        meaning:
+          "Once you press Run, the 9 Strategy cards lock so an accidental click cannot overwrite your running bot's form.",
+        example: "Press Stop Bot if you want to switch to a different preset.",
+      },
+      {
+        term: "TP / SL Auto-Reset ($10)",
+        badge: "Clean Next Run",
+        meaning:
+          "You can edit Target Profit / Stop Loss before launching. As soon as the bot finishes or stops, TP & SL automatically reset to $10.0 so you don't accidentally reuse an extreme number.",
+        example: "Bottom Journal logs every order under 'Precision Classic Only'.",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: Recipe #3 'Over 2 Steady' ($1.00 Base · +40% Payout · ×3.50 Martingale)",
     exampleStream: [
-      { label: "Over 2: Digits 3–9 Win (70%)", tone: "profit" },
-      { label: "0, 1, 2 Lose (-$1.00)", tone: "danger" },
-      { label: "Recovery $3.50 -> Over 2 Wins +$1.40", tone: "profit" },
+      { label: "Trade #1: $1.00 -> Digit 6 (3–9 wins!) -> +$0.40!", tone: "profit" },
+      { label: "Trade #2: $1.00 -> Digit 1 (0–2 loses) -> -$1.00", tone: "danger" },
+      { label: "Recovery (×3.50): Fires $3.50 -> Digit 8 -> +$1.40!", tone: "profit" },
+      { label: "Loss Recovered + Net +$0.80 Total!", tone: "accent" },
     ],
     cards: [
       {
-        title: "Low vs Medium vs High Risk Presets",
-        badge: "9 Templates",
-        tone: "profit",
+        title: "Rise/Fall vs Digit Presets — Duration Difference",
+        badge: "Auto-Enforced",
+        tone: "accent",
         bullets: [
-          "Low Risk (`Differs Shield`, `Over 2`, `Under 7`) prioritizes 70%–90% base win rate.",
-          "Medium/High (`Even/Odd`, `Match Sniper 9.8x`, `Rise/Fall`) swaps win frequency for higher payouts.",
+          "Digit presets (#1, #2, #3, #4, #7, #8, #9) automatically use Ticks (1–10t) as required by Deriv.",
+          "Rise / Fall presets (#5, #6) can run in Ticks (1–10t), Seconds (15–300s), or Minutes (1–60m)!",
         ],
       },
       {
-        title: "Execution Console & TP/SL",
-        badge: "Auto-Stop",
-        tone: "accent",
+        title: "Server-Backed Execution + Pause/Resume",
+        badge: "24/7 Engine",
+        tone: "profit",
         bullets: [
-          "Runs continuously on tick intervals until Target Profit or Stop Loss halts the session.",
+          "Runs through the backend session coordinator (`BotSession`) with rate-limiting and $5,000 Deriv cap protection.",
+          "Top Session HUD tracks both this session and your lifetime All-Time Precision Classic profit.",
         ],
       },
     ],
+    safetyRules: [
+      "Start with green LOW-risk profiles (#1 Differs Shield, #3 Over 2 Steady, or #4 Under 7 Steady) on Demo first.",
+      "Do NOT set Over 9 or Under 0 — they are impossible outcomes on 0–9 digits and are blocked automatically.",
+      "Always keep Max Recovery Steps at 3–5 unless your balance can safely handle deeper streaks.",
+    ],
+    tip: "Beginners: click '3. Over 2 Steady' or '5. Rise Trend Rider' ($1 Stake, TP $10, SL $10) in Demo and watch the live progress bar & Journal!",
   },
 
   twinExecution: {
