@@ -135,8 +135,8 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                     isReal
-                      ? "bg-[#FF5416]/20 text-[#FF6B35]"
-                      : "bg-[#22C55E]/15 text-[#22C55E]"
+                      ? "bg-[#FF5416] text-white"
+                      : "bg-[#16A34A] text-white"
                   }`}
                 >
                   {isReal ? "Real Live" : "Demo"}
@@ -312,7 +312,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
             {spot !== null ? spot.toFixed(pipSize) : "Syncing..."}
           </span>
           {lastDigit !== null && (
-            <span className="rounded bg-[#FF5416]/18 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[#FF6B35]">
+            <span className="rounded bg-[#FF5416] px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-white shadow-[0_2px_8px_-2px_rgba(255,84,22,0.5)]">
               D:{lastDigit}
             </span>
           )}
@@ -434,12 +434,7 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <button
             type="button"
             onClick={onConnectClick}
-            className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition hover:opacity-90 active:scale-[0.98]"
-            style={{
-              backgroundColor: "var(--ti-cta-primary-bg)",
-              color: "var(--ti-cta-primary-text)",
-              boxShadow: "var(--ti-cta-primary-shadow)",
-            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FF5416] to-[#E11D48] px-4 py-2 text-xs font-extrabold text-white shadow-[0_8px_20px_-6px_rgba(255,84,22,0.5)] transition hover:brightness-110 active:scale-[0.98]"
           >
             <LogIn className="h-3.5 w-3.5" />
             <span>Connect Deriv</span>

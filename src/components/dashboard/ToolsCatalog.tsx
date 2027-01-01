@@ -41,81 +41,113 @@ interface ToolAccentStyle {
   iconBox: string;
   topBar: string;
   glow: string;
+  waveStroke: string;
   hoverText: string;
+  launchText: string;
   launchHover: string;
 }
 
 const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
   "digit-pulse": {
-    iconBox: "bg-[#FF5416]/14 text-[#FF5416] border-[#FF5416]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#FF5416] to-[#E11D48] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(255,84,22,0.45)]",
     topBar: "from-[#FF5416] via-[#FB7185] to-transparent",
-    glow: "rgba(255, 84, 22, 0.14)",
+    glow: "rgba(255, 84, 22, 0.16)",
+    waveStroke: "#FF5416",
     hoverText: "group-hover:text-[#FF5416]",
+    launchText: "text-[#FF5416]",
     launchHover: "group-hover:bg-[#FF5416] group-hover:text-white group-hover:border-[#FF5416]",
   },
   "multi-strike": {
-    iconBox: "bg-[#8B5CF6]/14 text-[#8B5CF6] border-[#8B5CF6]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#8B5CF6] to-[#6366F1] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(139,92,246,0.45)]",
     topBar: "from-[#8B5CF6] via-[#A78BFA] to-transparent",
-    glow: "rgba(139, 92, 246, 0.14)",
-    hoverText: "group-hover:text-[#8B5CF6]",
+    glow: "rgba(139, 92, 246, 0.16)",
+    waveStroke: "#8B5CF6",
+    hoverText: "group-hover:text-[#7C3AED]",
+    launchText: "text-[#7C3AED]",
     launchHover: "group-hover:bg-[#8B5CF6] group-hover:text-white group-hover:border-[#8B5CF6]",
   },
   "matrix-grid": {
-    iconBox: "bg-[#EC4899]/14 text-[#EC4899] border-[#EC4899]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#EC4899] to-[#BE185D] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(236,72,153,0.45)]",
     topBar: "from-[#EC4899] via-[#F472B6] to-transparent",
-    glow: "rgba(236, 72, 153, 0.14)",
-    hoverText: "group-hover:text-[#EC4899]",
+    glow: "rgba(236, 72, 153, 0.16)",
+    waveStroke: "#EC4899",
+    hoverText: "group-hover:text-[#DB2777]",
+    launchText: "text-[#DB2777]",
     launchHover: "group-hover:bg-[#EC4899] group-hover:text-white group-hover:border-[#EC4899]",
   },
   "digit-pad": {
-    iconBox: "bg-[#06B6D4]/14 text-[#0891B2] border-[#06B6D4]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#06B6D4] to-[#0284C7] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(6,182,212,0.45)]",
     topBar: "from-[#06B6D4] via-[#22D3EE] to-transparent",
-    glow: "rgba(6, 182, 212, 0.14)",
+    glow: "rgba(6, 182, 212, 0.16)",
+    waveStroke: "#06B6D4",
     hoverText: "group-hover:text-[#0891B2]",
+    launchText: "text-[#0891B2]",
     launchHover: "group-hover:bg-[#0891B2] group-hover:text-white group-hover:border-[#0891B2]",
   },
   "precision-strike": {
-    iconBox: "bg-[#10B981]/14 text-[#10B981] border-[#10B981]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#10B981] to-[#059669] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(16,185,129,0.45)]",
     topBar: "from-[#10B981] via-[#34D399] to-transparent",
-    glow: "rgba(16, 185, 129, 0.14)",
-    hoverText: "group-hover:text-[#10B981]",
+    glow: "rgba(16, 185, 129, 0.16)",
+    waveStroke: "#10B981",
+    hoverText: "group-hover:text-[#059669]",
+    launchText: "text-[#059669]",
     launchHover: "group-hover:bg-[#10B981] group-hover:text-white group-hover:border-[#10B981]",
   },
   "twin-execution": {
-    iconBox: "bg-[#F97316]/14 text-[#F97316] border-[#F97316]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#F97316] to-[#DC2626] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(249,115,22,0.45)]",
     topBar: "from-[#F97316] via-[#FB923C] to-transparent",
-    glow: "rgba(249, 115, 22, 0.14)",
-    hoverText: "group-hover:text-[#F97316]",
+    glow: "rgba(249, 115, 22, 0.16)",
+    waveStroke: "#F97316",
+    hoverText: "group-hover:text-[#EA580C]",
+    launchText: "text-[#EA580C]",
     launchHover: "group-hover:bg-[#F97316] group-hover:text-white group-hover:border-[#F97316]",
   },
   "growth-engine": {
-    iconBox: "bg-[#F59E0B]/14 text-[#D97706] border-[#F59E0B]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(245,158,11,0.45)]",
     topBar: "from-[#F59E0B] via-[#FBBF24] to-transparent",
-    glow: "rgba(245, 158, 11, 0.14)",
+    glow: "rgba(245, 158, 11, 0.16)",
+    waveStroke: "#F59E0B",
     hoverText: "group-hover:text-[#D97706]",
+    launchText: "text-[#D97706]",
     launchHover: "group-hover:bg-[#D97706] group-hover:text-white group-hover:border-[#D97706]",
   },
   "strategy-vault": {
-    iconBox: "bg-[#6366F1]/14 text-[#6366F1] border-[#6366F1]/30",
-    topBar: "from-[#6366F1] via-[#818CF8] to-transparent",
-    glow: "rgba(99, 102, 241, 0.14)",
-    hoverText: "group-hover:text-[#6366F1]",
+    iconBox:
+      "bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(79,70,229,0.45)]",
+    topBar: "from-[#4F46E5] via-[#818CF8] to-transparent",
+    glow: "rgba(99, 102, 241, 0.16)",
+    waveStroke: "#6366F1",
+    hoverText: "group-hover:text-[#4F46E5]",
+    launchText: "text-[#4F46E5]",
     launchHover: "group-hover:bg-[#6366F1] group-hover:text-white group-hover:border-[#6366F1]",
   },
   "precision-classic": {
-    iconBox: "bg-[#22C55E]/14 text-[#16A34A] border-[#22C55E]/30",
+    iconBox:
+      "bg-gradient-to-br from-[#22C55E] to-[#15803D] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(34,197,94,0.45)]",
     topBar: "from-[#22C55E] via-[#4ADE80] to-transparent",
-    glow: "rgba(34, 197, 94, 0.14)",
+    glow: "rgba(34, 197, 94, 0.16)",
+    waveStroke: "#16A34A",
     hoverText: "group-hover:text-[#16A34A]",
+    launchText: "text-[#16A34A]",
     launchHover: "group-hover:bg-[#16A34A] group-hover:text-white group-hover:border-[#16A34A]",
   },
 };
 
 const DEFAULT_ACCENT: ToolAccentStyle = {
-  iconBox: "bg-[#FF5416]/14 text-[#FF5416] border-[#FF5416]/30",
+  iconBox:
+    "bg-gradient-to-br from-[#FF5416] to-[#DC2626] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(255,84,22,0.45)]",
   topBar: "from-[#FF5416] via-[#FF7A45] to-transparent",
-  glow: "rgba(255, 84, 22, 0.14)",
+  glow: "rgba(255, 84, 22, 0.16)",
+  waveStroke: "#FF5416",
   hoverText: "group-hover:text-[#FF5416]",
+  launchText: "text-[#FF5416]",
   launchHover: "group-hover:bg-[#FF5416] group-hover:text-white group-hover:border-[#FF5416]",
 };
 
@@ -123,31 +155,31 @@ function getBadgeStyle(badge: string): { pill: string; dot: string } {
   const b = badge.toUpperCase();
   if (b === "POPULAR" || b === "HOT" || b === "ON FIRE") {
     return {
-      pill: "border-[#FF5416]/30 bg-[#FF5416]/12 text-[#FF5416]",
-      dot: "bg-[#FF5416]",
+      pill: "border-transparent bg-gradient-to-r from-[#FF5416] to-[#E11D48] text-white shadow-[0_3px_10px_-2px_rgba(255,84,22,0.45)]",
+      dot: "bg-white",
     };
   }
   if (b === "PRO" || b === "TOP PICK") {
     return {
-      pill: "border-[#F59E0B]/35 bg-[#F59E0B]/12 text-[#D97706]",
-      dot: "bg-[#F59E0B]",
+      pill: "border-transparent bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white shadow-[0_3px_10px_-2px_rgba(245,158,11,0.45)]",
+      dot: "bg-white",
     };
   }
   if (b === "NEW" || b === "AI" || b === "9 MODES") {
     return {
-      pill: "border-[#A855F7]/30 bg-[#A855F7]/12 text-[#A855F7]",
-      dot: "bg-[#A855F7]",
+      pill: "border-transparent bg-gradient-to-r from-[#8B5CF6] to-[#6366F1] text-white shadow-[0_3px_10px_-2px_rgba(139,92,246,0.45)]",
+      dot: "bg-white",
     };
   }
   if (b === "CLOUD" || b === "MULTI") {
     return {
-      pill: "border-[#3B82F6]/30 bg-[#3B82F6]/12 text-[#3B82F6]",
-      dot: "bg-[#3B82F6]",
+      pill: "border-transparent bg-gradient-to-r from-[#06B6D4] to-[#0284C7] text-white shadow-[0_3px_10px_-2px_rgba(6,182,212,0.45)]",
+      dot: "bg-white",
     };
   }
   return {
-    pill: "border-[#10B981]/30 bg-[#10B981]/12 text-[#10B981]",
-    dot: "bg-[#10B981]",
+    pill: "border-transparent bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-[0_3px_10px_-2px_rgba(16,185,129,0.45)]",
+    dot: "bg-white",
   };
 }
 
@@ -357,15 +389,33 @@ export function ToolsCatalog({
                 {/* Top Signature Accent Hairline */}
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r opacity-75 transition-opacity group-hover:opacity-100 ${accent.topBar}`}
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r opacity-85 transition-opacity group-hover:opacity-100 ${accent.topBar}`}
                 />
 
                 {/* Subtle Radial Hover Aura */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+                  className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-40 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
                   style={{ backgroundColor: accent.glow }}
                 />
+
+                {/* Subtle Financial Curve Watermark */}
+                {viewMode === "grid" && (
+                  <svg
+                    viewBox="0 0 120 44"
+                    fill="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-11 right-2 h-11 w-28 opacity-[0.14] transition-opacity duration-300 group-hover:opacity-[0.26]"
+                  >
+                    <path
+                      d="M4 34 L26 24 L42 29 L64 14 L84 20 L114 6"
+                      stroke={accent.waveStroke}
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
 
                 {/* Top & Body Content */}
                 <div
@@ -444,7 +494,7 @@ export function ToolsCatalog({
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold text-[var(--ti-text-primary)] transition-all ${accent.launchHover}`}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all ${accent.launchText} ${accent.launchHover}`}
                     style={{
                       borderColor: "var(--ti-border-subtle)",
                       backgroundColor: "var(--ti-bg-elevated)",

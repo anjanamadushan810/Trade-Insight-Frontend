@@ -234,28 +234,28 @@ export function CommandDeck({
                 style={{ backgroundColor: "var(--ti-hero-badge-bg)" }}
               >
                 <Sparkles className="h-3 w-3 text-[#FF5416]" />
-                <span>AI Quantitative Trading Terminal</span>
+                <span className="text-[var(--ti-hero-text-primary)]">AI Quantitative Trading Terminal</span>
               </span>
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ti-text-secondary)]"
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ti-hero-text-secondary)]"
                 style={{
                   borderColor: "var(--ti-hero-tile-border)",
                   backgroundColor: "var(--ti-hero-badge-bg)",
                 }}
               >
-                <ShieldCheck className="h-3 w-3 text-[var(--ti-profit)]" />
+                <ShieldCheck className="h-3 w-3 text-[var(--ti-hero-profit)]" />
                 <span>Backend-Custody OAuth</span>
               </span>
             </div>
 
             <div>
-              <h1 className="text-2xl font-extrabold leading-[1.12] tracking-tight text-[var(--ti-text-primary)] sm:text-3xl xl:text-[34px]">
+              <h1 className="text-2xl font-extrabold leading-[1.12] tracking-tight text-[var(--ti-hero-text-primary)] sm:text-3xl xl:text-[34px]">
                 Conquering Your{" "}
                 <span className="bg-gradient-to-r from-[#FF7B3D] via-[#FF5416] to-[#DC2626] bg-clip-text text-transparent">
                   Trading Goals
                 </span>
               </h1>
-              <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[var(--ti-text-secondary)] sm:text-[13px]">
+              <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[var(--ti-hero-text-secondary)] sm:text-[13px]">
                 Stream live synthetic market digits via Tier-A sockets and run automated
                 Rise/Fall, Matrix, or Accumulator bots through FastAPI&apos;s risk-guarded engine.
               </p>
@@ -270,7 +270,7 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-tile-border)",
                 }}
               >
-                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-muted)]">
+                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-muted)]">
                   Market
                 </span>
                 <div className="relative mt-0.5">
@@ -278,7 +278,7 @@ export function CommandDeck({
                     value={symbol}
                     onChange={(e) => publicMarketSocket.changeSymbol(e.target.value)}
                     aria-label="Select trading market"
-                    className="w-full appearance-none bg-transparent pr-4 text-xs font-extrabold text-[var(--ti-text-primary)] focus:outline-none cursor-pointer"
+                    className="w-full appearance-none bg-transparent pr-4 text-xs font-extrabold text-[var(--ti-hero-text-primary)] focus:outline-none cursor-pointer"
                   >
                     {SUPPORTED_MARKETS.map((m) => (
                       <option
@@ -304,10 +304,10 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-tile-border)",
                 }}
               >
-                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-muted)]">
+                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-muted)]">
                   Base Stake
                 </span>
-                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-text-primary)]">
+                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-hero-text-primary)]">
                   ${displayBaseStake.toFixed(2)}
                 </span>
               </div>
@@ -319,10 +319,10 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-tile-border)",
                 }}
               >
-                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-muted)]">
+                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-muted)]">
                   Take Profit
                 </span>
-                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-profit)]">
+                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-hero-profit)]">
                   +${displayTakeProfit.toFixed(2)}
                 </span>
               </div>
@@ -334,10 +334,10 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-tile-border)",
                 }}
               >
-                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-muted)]">
+                <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-muted)]">
                   Stop Loss
                 </span>
-                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-danger)]">
+                <span className="mt-0.5 block font-mono text-xs font-extrabold text-[var(--ti-hero-danger)]">
                   -${displayStopLoss.toFixed(2)}
                 </span>
               </div>
@@ -416,10 +416,10 @@ export function CommandDeck({
                     <Activity className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+                    <div className="text-xs font-extrabold text-[var(--ti-hero-text-primary)]">
                       {symbol} &bull; AI Auto Trader
                     </div>
-                    <div className="text-[10.5px] text-[var(--ti-text-secondary)]">
+                    <div className="text-[10.5px] text-[var(--ti-hero-text-secondary)]">
                       {user
                         ? `Custody Session: ${user.active_account?.login_id ?? "Demo"}`
                         : "Tier-A Market Telemetry"}
@@ -429,10 +429,10 @@ export function CommandDeck({
 
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${isRunning
-                      ? "border-[#22C55E]/40 bg-[#22C55E]/15 text-[var(--ti-profit)]"
+                      ? "border-[#22C55E]/45 bg-[#22C55E]/20 text-[#4ADE80]"
                       : wsStatus === "live"
-                        ? "border-[#FF5416]/40 bg-[#FF5416]/12 text-[#FF5416]"
-                        : "border-[var(--ti-hero-inner-border)] text-[var(--ti-text-secondary)]"
+                        ? "border-[#FF5416]/45 bg-[#FF5416]/18 text-[#FF7A45]"
+                        : "border-[var(--ti-hero-inner-border)] text-[var(--ti-hero-text-secondary)]"
                     }`}
                 >
                   <span
@@ -450,20 +450,20 @@ export function CommandDeck({
               {/* Session P/L + Sparkline */}
               <div className="relative mt-2.5 flex items-center justify-between gap-4">
                 <div>
-                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                     Session Net P/L
                   </span>
                   <div
                     className={`font-mono text-2xl font-extrabold tracking-tight sm:text-[28px] ${live.netPnl > 0
-                        ? "text-[var(--ti-profit)]"
+                        ? "text-[var(--ti-hero-profit)]"
                         : live.netPnl < 0
-                          ? "text-[var(--ti-danger)]"
-                          : "text-[var(--ti-text-primary)]"
+                          ? "text-[var(--ti-hero-danger)]"
+                          : "text-[var(--ti-hero-text-primary)]"
                       }`}
                   >
                     {live.netPnl >= 0 ? "+" : ""}
                     {live.netPnl.toFixed(2)}{" "}
-                    <span className="text-xs font-semibold text-[var(--ti-text-secondary)]">
+                    <span className="text-xs font-semibold text-[var(--ti-hero-text-secondary)]">
                       USD
                     </span>
                   </div>
@@ -497,11 +497,11 @@ export function CommandDeck({
                     borderColor: "var(--ti-hero-inner-border)",
                   }}
                 >
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                     Live Spot
                   </div>
                   <div className="mt-0.5 flex items-baseline justify-between gap-1">
-                    <span className="font-mono text-xs font-extrabold text-[var(--ti-text-primary)]">
+                    <span className="font-mono text-xs font-extrabold text-[var(--ti-hero-text-primary)]">
                       {spot !== null ? spot.toFixed(pipSize) : "--.--"}
                     </span>
                     <span className="font-mono text-[10px] font-bold text-[#FF5416]">
@@ -517,10 +517,10 @@ export function CommandDeck({
                     borderColor: "var(--ti-hero-inner-border)",
                   }}
                 >
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                     Win Rate
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-profit)]">
+                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-hero-profit)]">
                     {winRate === "--" ? "--" : `${winRate}%`}
                   </div>
                 </div>
@@ -532,10 +532,10 @@ export function CommandDeck({
                     borderColor: "var(--ti-hero-inner-border)",
                   }}
                 >
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                     Wins / Trades
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-text-primary)]">
+                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-hero-text-primary)]">
                     {live.winsCount} / {live.tradesCount}
                   </div>
                 </div>
@@ -547,10 +547,10 @@ export function CommandDeck({
                     borderColor: "var(--ti-hero-inner-border)",
                   }}
                 >
-                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                  <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                     Step / Stake
                   </div>
-                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-text-primary)]">
+                  <div className="mt-0.5 font-mono text-xs font-extrabold text-[var(--ti-hero-text-primary)]">
                     ${activeStake.toFixed(2)}
                   </div>
                 </div>
@@ -564,10 +564,10 @@ export function CommandDeck({
                   borderColor: "var(--ti-hero-inner-border)",
                 }}
               >
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--ti-hero-text-secondary)]">
                   <span>
                     Digit Frequency Radar (0–9)
-                    <span className="ml-1.5 font-mono text-[9px] font-semibold text-[var(--ti-text-muted)]">
+                    <span className="ml-1.5 font-mono text-[9px] font-semibold text-[var(--ti-hero-text-muted)]">
                       ({sampledDigits.length})
                     </span>
                   </span>
@@ -575,7 +575,7 @@ export function CommandDeck({
                     className="inline-flex items-center rounded-lg border p-0.5"
                     style={{
                       borderColor: "var(--ti-hero-inner-border)",
-                      backgroundColor: "var(--ti-bg-surface)",
+                      backgroundColor: "var(--ti-hero-inner-bg)",
                     }}
                     role="group"
                     aria-label="Digit radar tick window"
@@ -591,7 +591,7 @@ export function CommandDeck({
                           className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-bold transition cursor-pointer ${
                             active
                               ? "bg-[#FF5416] text-white shadow-sm"
-                              : "text-[var(--ti-text-secondary)] hover:text-[var(--ti-text-primary)]"
+                              : "text-[var(--ti-hero-text-secondary)] hover:text-[var(--ti-hero-text-primary)]"
                           }`}
                         >
                           {win}T
@@ -611,19 +611,19 @@ export function CommandDeck({
                       <div
                         key={d}
                         className={`flex flex-col items-center rounded-lg border py-1 transition ${isLatest
-                            ? "border-[#FF5416] bg-[#FF5416]/18 text-[#FF5416] shadow-[0_0_10px_rgba(255,84,22,0.28)]"
+                            ? "border-[#FF5416] bg-[#FF5416]/25 text-[#FF7A45] shadow-[0_0_12px_rgba(255,84,22,0.38)]"
                             : isHot
-                              ? "border-[#22C55E]/45 bg-[#22C55E]/12 text-[var(--ti-profit)]"
+                              ? "border-[#22C55E]/55 bg-[#22C55E]/18 text-[#4ADE80]"
                               : isCold
-                                ? "border-[#EF4444]/40 bg-[#EF4444]/10 text-[var(--ti-danger)]"
-                                : "text-[var(--ti-text-secondary)]"
+                                ? "border-[#EF4444]/50 bg-[#EF4444]/16 text-[#F87171]"
+                                : "text-[var(--ti-hero-text-secondary)]"
                           }`}
                         style={
                           isLatest || isHot || isCold
                             ? undefined
                             : {
                               borderColor: "var(--ti-hero-inner-border)",
-                              backgroundColor: "var(--ti-bg-surface)",
+                              backgroundColor: "var(--ti-hero-inner-bg)",
                             }
                         }
                       >
@@ -645,20 +645,23 @@ export function CommandDeck({
         className="scroll-mt-20 overflow-hidden rounded-2xl border"
         style={{
           backgroundColor: "var(--ti-bg-console)",
-          borderColor: "var(--ti-border-subtle)",
+          borderColor: "var(--ti-console-border)",
           boxShadow: "var(--ti-shadow-card)",
         }}
       >
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-          style={{ borderColor: "var(--ti-border-subtle)" }}
+          style={{ borderColor: "var(--ti-console-border)" }}
         >
           <div className="flex items-center gap-2">
             <Terminal className="h-3.5 w-3.5 text-[#FF5416]" />
-            <span className="text-xs font-extrabold tracking-tight text-[var(--ti-text-primary)]">
+            <span
+              className="text-xs font-extrabold tracking-tight"
+              style={{ color: "var(--ti-console-text)" }}
+            >
               Execution Console
             </span>
-            <span className="rounded-full bg-[#22C55E]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--ti-profit)]">
+            <span className="rounded-full bg-[#16A34A] px-2 py-0.5 text-[10px] font-bold text-white shadow-[0_0_10px_rgba(22,163,74,0.4)]">
               LIVE
             </span>
           </div>
@@ -670,8 +673,8 @@ export function CommandDeck({
                 type="button"
                 onClick={() => setLogFilter(tab)}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-bold capitalize transition ${logFilter === tab
-                    ? "bg-[#FF5416]/18 text-[#FF5416]"
-                    : "text-[var(--ti-text-muted)] hover:text-[var(--ti-text-primary)]"
+                    ? "bg-[#FF5416] text-white shadow-sm"
+                    : "text-[var(--ti-console-muted)] hover:text-white"
                   }`}
               >
                 {tab}
@@ -681,7 +684,7 @@ export function CommandDeck({
             <button
               type="button"
               onClick={clearEntries}
-              className="ml-1 rounded-lg p-1.5 text-[var(--ti-text-muted)] transition hover:bg-[var(--ti-sidebar-hover)] hover:text-[var(--ti-text-primary)]"
+              className="ml-1 rounded-lg p-1.5 text-[var(--ti-console-muted)] transition hover:bg-white/10 hover:text-white"
               aria-label="Clear execution logs"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -694,7 +697,7 @@ export function CommandDeck({
           style={{ backgroundColor: "var(--ti-console-body)" }}
         >
           {filteredLogs.length === 0 ? (
-            <div className="text-[var(--ti-text-muted)]">
+            <div style={{ color: "var(--ti-console-muted)" }}>
               No execution events recorded yet.
             </div>
           ) : (
@@ -702,16 +705,19 @@ export function CommandDeck({
               const lvl = String(entry.level ?? "info").toLowerCase();
               const tone =
                 lvl === "success"
-                  ? "text-[var(--ti-profit)]"
+                  ? "text-[#4ADE80]"
                   : lvl === "error"
-                    ? "text-[var(--ti-danger)]"
+                    ? "text-[#F87171]"
                     : lvl === "warn" || lvl === "warning"
-                      ? "text-[#FF5416]"
+                      ? "text-[#FB923C]"
                       : "text-[var(--ti-console-text)]";
 
               return (
                 <div key={entry.id} className="flex items-start gap-2.5 leading-relaxed">
-                  <span className="shrink-0 text-[11px] text-[var(--ti-text-muted)]">
+                  <span
+                    className="shrink-0 text-[11px]"
+                    style={{ color: "var(--ti-console-muted)" }}
+                  >
                     [{entry.timestamp}]
                   </span>
                   <span className={tone}>{entry.message}</span>

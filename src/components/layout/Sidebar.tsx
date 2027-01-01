@@ -27,24 +27,24 @@ import { useAuthStore } from "@/stores/authStore";
 import { useUiStore } from "@/stores/uiStore";
 
 const PRIMARY_NAV = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard, badge: null },
-  { label: "AI Signals", href: "/signals", icon: Sparkles, badge: "LIVE" },
-  { label: "Strategy Builder", href: "/bots/strategy-vault", icon: Bot, badge: null },
-  { label: "Copy Trading", href: "/copy-trading", icon: Copy, badge: "FREE" },
-  { label: "Bot Store", href: "/bot-store", icon: Store, badge: "FREE" },
+  { label: "Dashboard", href: "/", icon: LayoutDashboard, badge: null, iconColor: "text-[#FF5416]" },
+  { label: "AI Signals", href: "/signals", icon: Sparkles, badge: "LIVE", iconColor: "text-[#10B981]" },
+  { label: "Strategy Builder", href: "/bots/strategy-vault", icon: Bot, badge: null, iconColor: "text-[#6366F1]" },
+  { label: "Copy Trading", href: "/copy-trading", icon: Copy, badge: "FREE", iconColor: "text-[#0EA5E9]" },
+  { label: "Bot Store", href: "/bot-store", icon: Store, badge: "FREE", iconColor: "text-[#F43F5E]" },
 ];
 
 const QUICK_BOTS = [
-  { label: "Digit Pulse", href: "/bots/digit-pulse", icon: Radar },
-  { label: "Matrix Grid", href: "/bots/matrix-grid", icon: Grid3X3 },
-  { label: "Growth Engine", href: "/bots/growth-engine", icon: TrendingUp },
+  { label: "Digit Pulse", href: "/bots/digit-pulse", icon: Radar, iconColor: "text-[#FF5416]" },
+  { label: "Matrix Grid", href: "/bots/matrix-grid", icon: Grid3X3, iconColor: "text-[#EC4899]" },
+  { label: "Growth Engine", href: "/bots/growth-engine", icon: TrendingUp, iconColor: "text-[#F59E0B]" },
 ];
 
 const SUPPORT_NAV = [
-  { label: "Academy", href: "/guides", icon: BookOpen },
-  { label: "My Account", href: "/account", icon: UserCircle },
-  { label: "Settings", href: "/settings", icon: Settings },
-  { label: "Risk & Legal", href: "/legal/disclaimer", icon: ShieldCheck },
+  { label: "Academy", href: "/guides", icon: BookOpen, iconColor: "text-[#3B82F6]" },
+  { label: "My Account", href: "/account", icon: UserCircle, iconColor: "text-[#8B5CF6]" },
+  { label: "Settings", href: "/settings", icon: Settings, iconColor: "text-[#14B8A6]" },
+  { label: "Risk & Legal", href: "/legal/disclaimer", icon: ShieldCheck, iconColor: "text-[#D97706]" },
 ];
 
 const SIDEBAR_SCROLL_KEY = "ti-sidebar-scroll-top";
@@ -131,6 +131,7 @@ export function Sidebar() {
       href: string;
       icon: React.ComponentType<{ className?: string }>;
       badge?: string | null;
+      iconColor?: string;
     }
   ) => {
     const active = pathname === item.href;
@@ -155,10 +156,10 @@ export function Sidebar() {
         style={active ? { background: "var(--ti-sidebar-active-bg)" } : undefined}
       >
         <Icon
-          className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+          className={`h-[17px] w-[17px] shrink-0 transition-transform duration-150 group-hover:scale-110 ${
             active
               ? "text-[#FF5416]"
-              : "text-[var(--ti-text-muted)] group-hover:text-[#FF5416]"
+              : item.iconColor ?? "text-[var(--ti-text-muted)] group-hover:text-[#FF5416]"
           }`}
         />
         {!sidebarCollapsed && (
@@ -168,8 +169,8 @@ export function Sidebar() {
               <span
                 className={`ml-auto rounded-md px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide ${
                   item.badge === "LIVE"
-                    ? "bg-[#22C55E]/15 text-[#22C55E]"
-                    : "bg-[#FF5416]/20 text-[#FF6B35]"
+                    ? "bg-[#16A34A] text-white shadow-[0_2px_8px_-2px_rgba(22,163,74,0.5)]"
+                    : "bg-gradient-to-r from-[#FF5416] to-[#F97316] text-white shadow-[0_2px_8px_-2px_rgba(255,84,22,0.45)]"
                 }`}
               >
                 {item.badge}
@@ -235,10 +236,10 @@ export function Sidebar() {
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--ti-text-secondary)]">
               <span>{activeAcc.login_id}</span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[9.5px] ${
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${
                   isReal
-                    ? "bg-[#FF5416]/20 text-[#FF5416]"
-                    : "bg-[#22C55E]/15 text-[var(--ti-profit)]"
+                    ? "bg-[#FF5416] text-white"
+                    : "bg-[#16A34A] text-white"
                 }`}
               >
                 {isReal ? "Real Live" : "Demo"}
