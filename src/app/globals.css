@@ -42,10 +42,14 @@
   --ti-text-muted: #6e676b;
   --ti-shadow-card: 0 12px 34px -16px rgba(0, 0, 0, 0.85);
 
-  --ti-sidebar-hover: rgba(255, 255, 255, 0.04);
-  --ti-sidebar-active-bg: linear-gradient(90deg, rgba(255, 84, 22, 0.2) 0%, transparent 100%);
+  --ti-sidebar-hover: rgba(255, 255, 255, 0.05);
+  --ti-sidebar-active-bg: linear-gradient(90deg, rgba(255, 84, 22, 0.22) 0%, rgba(255, 84, 22, 0.04) 100%);
   --ti-sidebar-active-text: #ffffff;
-  --ti-sidebar-badge-bg: rgba(255, 255, 255, 0.03);
+  --ti-sidebar-badge-bg: rgba(255, 255, 255, 0.04);
+  --ti-sidebar-border: rgba(255, 255, 255, 0.08);
+  --ti-sidebar-text-primary: #f8fafc;
+  --ti-sidebar-text-secondary: #b8afb4;
+  --ti-sidebar-text-muted: #7c7278;
 
   --ti-hero-bg: #090708;
   --ti-hero-border: rgba(255, 84, 22, 0.24);
@@ -74,7 +78,7 @@
 [data-theme="light"] {
   color-scheme: light;
   --ti-bg-canvas: #f3f6fb;
-  --ti-bg-sidebar: #ffffff;
+  --ti-bg-sidebar: linear-gradient(180deg, #171015 0%, #110b0e 58%, #0c080a 100%);
   --ti-bg-topbar: rgba(255, 255, 255, 0.96);
   --ti-bg-surface: #ffffff;
   --ti-bg-elevated: #f1f5f9;
@@ -106,10 +110,14 @@
   --ti-text-muted: #64748b;
   --ti-shadow-card: 0 2px 6px rgba(15, 23, 42, 0.04), 0 12px 28px -14px rgba(15, 23, 42, 0.12);
 
-  --ti-sidebar-hover: rgba(255, 84, 22, 0.06);
-  --ti-sidebar-active-bg: linear-gradient(90deg, rgba(255, 84, 22, 0.16) 0%, rgba(255, 84, 22, 0.03) 100%);
-  --ti-sidebar-active-text: #0f172a;
-  --ti-sidebar-badge-bg: #f8fafc;
+  --ti-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --ti-sidebar-active-bg: linear-gradient(90deg, rgba(255, 84, 22, 0.24) 0%, rgba(255, 84, 22, 0.05) 100%);
+  --ti-sidebar-active-text: #ffffff;
+  --ti-sidebar-badge-bg: rgba(255, 255, 255, 0.05);
+  --ti-sidebar-border: rgba(255, 255, 255, 0.09);
+  --ti-sidebar-text-primary: #ffffff;
+  --ti-sidebar-text-secondary: #cbd5e1;
+  --ti-sidebar-text-muted: #94a3b8;
 
   --ti-hero-bg: linear-gradient(135deg, #120b0e 0%, #241013 52%, #3d150c 100%);
   --ti-hero-border: rgba(255, 84, 22, 0.36);
@@ -158,6 +166,7 @@
   from {
     transform: translate(-50%, -50%) rotate(0deg);
   }
+
   to {
     transform: translate(-50%, -50%) rotate(360deg);
   }
@@ -177,9 +186,11 @@
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--ti-border-strong);
   border-radius: 9999px;

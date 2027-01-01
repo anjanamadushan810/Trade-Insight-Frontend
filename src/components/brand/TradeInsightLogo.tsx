@@ -13,10 +13,10 @@ export function TradeInsightLogo({ collapsed = false }: { collapsed?: boolean })
       </div>
       {!collapsed && (
         <div className="flex flex-col leading-none">
-          <span className="text-[15px] font-extrabold tracking-tight text-[var(--ti-text-primary)]">
+          <span className="text-[15px] font-extrabold tracking-tight text-[var(--ti-sidebar-text-primary)]">
             Trade <span className="text-[#FF5416]">Insight</span>
           </span>
-          <span className="mt-0.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ti-text-muted)]">
+          <span className="mt-0.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--ti-sidebar-text-muted)]">
             Pro Terminal
           </span>
         </div>
