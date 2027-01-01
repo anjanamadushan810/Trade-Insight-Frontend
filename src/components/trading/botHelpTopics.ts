@@ -662,36 +662,114 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   twinExecution: {
-    title: "Twin Execution — Dual-Barrier Straddle Breakout",
-    subtitle: "Places CALL (+offset) and PUT (-offset) simultaneously to profit from sharp breakouts in EITHER direction.",
-    exampleTitle: "Example: Spot 1000.00 · Offset ±0.25 · $1.00/Leg ($2.00 Pair Cost) · 5 Ticks",
+    title: "Twin Execution — Complete Beginner Guide",
+    subtitle: "Trap price breakouts in EITHER direction with a CALL (+offset) + PUT (-offset) Straddle Pair — or fire 2 custom trades at once.",
+    simpleAnalogy:
+      "Normally, you have to guess: will the price go UP or DOWN? With a Straddle, you put TWO safety nets around the price at the exact same time — a Green line slightly ABOVE the price (CALL) and a Red line slightly BELOW the price (PUT)! If the price jumps sharply UP OR drops sharply DOWN, the winning net pays more than 2× — covering BOTH tickets and leaving you profit! You ONLY lose if price stays boringly stuck in the middle.",
+    visualKey: "twin-execution",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Choose Volatility Straddle OR Custom Twin Legs (Zone ①)",
+        detail:
+          "Stay on 'Volatility Straddle (±Barrier)' for the automated breakout net. Or click 'Custom Twin Legs' if you manually want to fire 2 different trades at once (e.g. Over 3 + Under 6).",
+      },
+      {
+        step: "STEP 2",
+        title: "Pick Market Speed & Watch the Corridor Chart (Zone ②)",
+        detail:
+          "Select Vol 1s or Vol 2s and a market (like Vol 100 (1s)). Watch the Compression badge: when it turns Green ('COMPRESSED'), the price is coiling tightly like a spring ready to jump!",
+      },
+      {
+        step: "STEP 3",
+        title: "Choose Risk Tier, Stake / Leg & Expiry Ticks (Zone ③)",
+        detail:
+          "Low Risk = narrow corridor (wins often, ~2.20×). Balanced = medium (~2.65×). Aggressive = wide (~3.30×). Notice Pair Cost is always 2 × Stake/Leg (so $1/leg = $2 pair cost). Pick 5T, 7T, or 10T.",
+      },
+      {
+        step: "STEP 4",
+        title: "Execute Manually OR Launch Auto Straddle (Zone ④ & ⑤)",
+        detail:
+          "Press 'Execute Twin Straddle' for 1 pair, or switch to 'Auto Straddle' and pick 'Wait for Compression' (fires only when squeezed!) or 'Continuous' — with Target Profit, Stop Loss & Max Recovery Steps!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "CALL (+Offset) & PUT (-Offset)",
+        badge: "Dual Breakout Nets",
+        meaning:
+          "Two trades placed together: CALL wins if spot finishes ABOVE the Green upper line; PUT wins if spot finishes BELOW the Red lower line.",
+        example: "Spot 2600 -> CALL +0.91 (2600.91) & PUT -0.91 (2599.09).",
+      },
+      {
+        term: "Stake / Leg vs Pair Cost",
+        badge: "2× Cost",
+        meaning:
+          "Every straddle buys 2 contracts (1 CALL + 1 PUT). So $1.00 Stake/Leg spends $2.00 total per pair.",
+        example: "Low Risk 2.20× pays $2.20 on the winning leg -> Net +$0.20 profit!",
+      },
+      {
+        term: "COMPRESSED vs EXPANDING Badge",
+        badge: "Spring Meter",
+        meaning:
+          "Measures how quiet recent ticks are compared to normal. COMPRESSED (Green) means a quiet squeeze that often explodes into a breakout!",
+        example: "Auto Rule 'Wait for Compression' fires only during Green COMPRESSED!",
+      },
+      {
+        term: "Breakout Risk Tiers (Low / Balanced / Aggressive)",
+        badge: "Width vs Payout",
+        meaning:
+          "Low Risk places barriers super close (easy to break out, smaller +10% net profit). Aggressive places barriers further apart (harder to break, big +65% net profit!).",
+        example: "Beginners: start with Low Risk or Balanced on 7T or 10T.",
+      },
+      {
+        term: "Custom Twin Legs (Mode 2)",
+        badge: "Paired Manual",
+        meaning:
+          "Lets you pick ANY two contracts across any two markets (1–10 Ticks, Over/Under/Differs/Matches/Even/Odd/Rise/Fall) and fire both at the same millisecond.",
+        example: "Pair Over 3 ($1) + Under 6 ($1) to cover middle digits!",
+      },
+      {
+        term: "Pair Martingale & Max Steps Reset",
+        badge: "Safety Cap",
+        meaning:
+          "If price gets trapped inside the middle corridor (-$2.00), Smart Recovery scales both legs equally to recover the pair loss. Exceeding Max Steps safely resets back to Base Leg Stake.",
+        example: "Keep Max Steps at 2–3 on Low Risk (since +10% net needs big recovery steps).",
+      },
+    ],
+    exampleTitle: "Real Money Walkthrough: $1.00/Leg ($2.00 Pair Cost) · Low Risk (2.20×) · 5 Ticks",
     exampleStream: [
-      { label: "CALL Barrier: 1000.25", tone: "accent" },
-      { label: "PUT Barrier: 999.75", tone: "accent" },
-      { label: "Break >1000.25 -> +$2.35 Payout", tone: "profit" },
-      { label: "Net: +$0.35 Profit!", tone: "profit" },
-      { label: "Stays Inside Corridor -> -$2.00", tone: "danger" },
+      { label: "Buys CALL +0.90 ($1) + PUT -0.90 ($1) = $2.00", tone: "neutral" },
+      { label: "Scenario A: Price jumps UP -> CALL pays $2.20 (Net +$0.20!)", tone: "profit" },
+      { label: "Scenario B: Price drops DOWN -> PUT pays $2.19 (Net +$0.19!)", tone: "profit" },
+      { label: "Scenario C: Price stays stuck inside -> -$2.00 Loss", tone: "danger" },
     ],
     cards: [
       {
-        title: "Compression Corridor Telemetry",
-        badge: "Volatility Squeeze",
-        tone: "profit",
+        title: "Why Expiry Ticks (5T / 7T / 10T) Matter",
+        badge: "Time to Move",
+        tone: "accent",
         bullets: [
-          "Wait for `COMPRESSED` regime (price coiling tightly) before firing so upcoming expansion breaks one barrier!",
-          "Both legs execute simultaneously as a 2-leg batch.",
+          "Price needs enough ticks to travel outside either the Green or Red line! 5T is fast; 7T or 10T gives the market extra ticks to break out.",
+          "Twin Execution waits until live spot price arrives before calculating barrier offsets so offsets are always proportional to the market.",
         ],
       },
       {
-        title: "Pair Martingale & Step Reset",
-        badge: "Dual Risk",
-        tone: "accent",
+        title: "Auto Straddle & Settled Pairs Ledger",
+        badge: "Full Tracking",
+        tone: "profit",
         bullets: [
-          "Each pair risks `2 × Leg Stake`. Recovery scales both legs equally to recover trapped corridor losses.",
-          "Exceeding Max Recovery Steps safely resets back to Base Leg Stake.",
+          "Settled Pairs tab shows whether each pair won via CALL Breakout, PUT Breakout, or lost as a Corridor Trap.",
+          "Stopping Auto Straddle automatically resets Target Profit ($10) & Stop Loss ($20) cleanly back to defaults.",
         ],
       },
     ],
+    safetyRules: [
+      "Remember each trade spends 2 × Stake / Leg! $5/leg = $10 pair cost upfront.",
+      "Because Low Risk makes ~+10% net per breakout, Martingale multiplier is high (~×11). Start with $0.35–$1.00/leg and keep Max Recovery Steps at 2–3!",
+      "In Custom Twin Legs, Over 9 / Under 0 and >10 Ticks are automatically blocked so your live orders never reject.",
+    ],
+    tip: "Try 'Auto Straddle' with Low Risk, $0.50/leg ($1.00 pair), 7T expiry, and 'Wait for Compression' in Demo mode!",
   },
 
   growthEngine: {

@@ -8,6 +8,7 @@ import {
   Clock,
   Crosshair,
   Flame,
+  GitFork,
   Grid3X3,
   Hand,
   Hash,
@@ -28,7 +29,8 @@ export type HelpVisualKey =
   | "multi-strike"
   | "matrix-grid"
   | "quick-digit-pad"
-  | "precision-strike";
+  | "precision-strike"
+  | "twin-execution";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -45,6 +47,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "precision-strike") {
     return <PrecisionStrikeVisualDiagram />;
+  }
+  if (visualKey === "twin-execution") {
+    return <TwinExecutionVisualDiagram />;
   }
   return null;
 }
@@ -1240,6 +1245,200 @@ function PrecisionStrikeVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Twin Execution workspace
+ * illustrating the Dual-Barrier Straddle Corridor, Compression badge, and Custom Twin Legs.
+ */
+function TwinExecutionVisualDiagram() {
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <GitFork className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Twin Execution Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      {/* Zone 1: Mode + Market Bar */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2.5 text-[10px]"
+        style={{
+          borderColor: "var(--ti-border-subtle)",
+          backgroundColor: "var(--ti-bg-surface)",
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+            1
+          </span>
+          <span className="rounded-lg bg-gradient-to-r from-[#FF6B35] to-[#FF5416] px-2.5 py-1 font-extrabold text-white">
+            Volatility Straddle (±Barrier)
+          </span>
+          <span className="rounded-lg border px-2.5 py-1 font-bold text-[var(--ti-text-secondary)]" style={{ borderColor: "var(--ti-border-subtle)" }}>
+            Custom Twin Legs
+          </span>
+        </div>
+        <span className="text-[var(--ti-text-secondary)]">
+          <strong>① 2 Modes:</strong> Automatic Straddle Breakout OR 2 Custom Trades at once
+        </span>
+      </div>
+
+      {/* Main 2 cols */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        {/* Left: Corridor SVG Diagram + 3 Payoff Cards */}
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-7"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+                2
+              </span>
+              <strong>② Dual-Barrier Corridor &amp; Compression</strong>
+            </div>
+            <span
+              className="rounded-lg border px-2 py-0.5 font-mono-num text-[9.5px] font-extrabold"
+              style={{
+                borderColor: "var(--ti-profit)",
+                backgroundColor: "var(--ti-profit-soft)",
+                color: "var(--ti-profit)",
+              }}
+            >
+              ● COMPRESSED 78% · PRIME BREAKOUT
+            </span>
+          </div>
+
+          <div
+            className="rounded-lg border p-2"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <svg viewBox="0 0 360 110" className="h-24 w-full">
+              <rect x="8" y="24" width="344" height="62" fill="rgba(255,84,22,0.08)" />
+              <line x1="8" y1="24" x2="352" y2="24" stroke="var(--ti-profit)" strokeWidth="1.4" strokeDasharray="4 3" />
+              <text x="12" y="18" fill="var(--ti-profit)" fontSize="9" fontWeight="700">
+                GREEN LINE: CALL +Offset (Price breaks UP = YOU WIN!)
+              </text>
+              <line x1="8" y1="86" x2="352" y2="86" stroke="var(--ti-danger)" strokeWidth="1.4" strokeDasharray="4 3" />
+              <text x="12" y="100" fill="var(--ti-danger)" fontSize="9" fontWeight="700">
+                RED LINE: PUT -Offset (Price breaks DOWN = YOU WIN!)
+              </text>
+              <path
+                d="M12,56 L45,53 L78,58 L112,54 L145,57 L178,55 L212,54 L245,56 L278,42 L315,15"
+                fill="none"
+                stroke="#FF5416"
+                strokeWidth="2.2"
+              />
+              <circle cx="315" cy="15" r="4" fill="#22C55E" stroke="#ffffff" strokeWidth="1.2" />
+            </svg>
+            <p className="mt-1 text-center text-[9.5px] text-[var(--ti-text-secondary)]">
+              You don&apos;t need to guess UP or DOWN! You ONLY lose if price stays trapped inside the orange middle zone!
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[9.5px]">
+            <div className="rounded-lg border border-[var(--ti-profit)] bg-[var(--ti-bg-elevated)] p-1.5">
+              <span className="block text-[8px] font-sans font-bold text-[var(--ti-profit)]">UPPER CALL</span>
+              <strong>$2.20 (2.20×)</strong>
+            </div>
+            <div className="rounded-lg border border-[var(--ti-danger)] bg-[var(--ti-bg-elevated)] p-1.5">
+              <span className="block text-[8px] font-sans font-bold text-[var(--ti-danger)]">LOWER PUT</span>
+              <strong>$2.19 (2.19×)</strong>
+            </div>
+            <div className="rounded-lg border bg-[var(--ti-bg-elevated)] p-1.5" style={{ borderColor: "var(--ti-border-strong)" }}>
+              <span className="block text-[8px] font-sans font-bold text-[var(--ti-text-muted)]">BREAKOUT NET</span>
+              <strong className="text-[var(--ti-profit)]">+$0.19 on $2 Pair</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Ticket Controls */}
+        <div
+          className="space-y-2 rounded-xl border p-3 lg:col-span-5 text-[10px]"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                3
+              </span>
+              <span>③ Risk Tier &amp; Pair Cost</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              <strong>Low Risk (2.20×):</strong> Tight corridor, hits often. <strong>Balanced (2.65×)</strong> / <strong>Aggressive (3.30×):</strong> Wider corridor, bigger profit! Pair Cost = <strong>2 × Stake/Leg</strong>.
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-accent-primary)",
+              backgroundColor: "var(--ti-accent-glow)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                4
+              </span>
+              <Flame className="h-3 w-3 text-[#FF5416]" />
+              <span>④ Auto Straddle Rules</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              <strong>Wait for Compression</strong> waits until price squeezes tightly before jumping in. <strong>Continuous</strong> fires every 3.5s.
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2 space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <ShieldCheck className="h-3 w-3 text-[var(--ti-profit)]" />
+              <span>⑤ Pair Recovery &amp; TP/SL</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              If trapped inside the corridor, Smart Recovery scales BOTH legs equally (up to Max Steps) + auto-stops at TP/SL!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 
