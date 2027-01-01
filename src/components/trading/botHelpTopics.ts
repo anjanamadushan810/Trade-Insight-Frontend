@@ -408,36 +408,116 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   quickDigitPad: {
-    title: "Quick Digit Pad — Auto Sniper & Multi-Market Keypad",
-    subtitle: "Instant manual digit sniping or automated 1-tick scanning across Volatility & Jump indices.",
-    exampleTitle: "Auto Sniper Example: Best Differs Mode Scanning 10 Markets",
+    title: "Quick Digit Pad — Complete Beginner Guide",
+    subtitle: "Scan 12 Volatility markets or 5 Jump markets on one live heatmap — tap any cell to snipe immediately, or let Auto-Edge Bot hunt the best spot.",
+    simpleAnalogy:
+      "Imagine standing in front of 12 arcade scoreboards at once. Instead of opening 12 separate tabs, Quick Digit Pad puts ALL 12 markets and EVERY digit (0–9 + Even/Odd) into one glowing table! Green boxes show digits that almost never appear (great for Differs!), Red boxes show digits appearing like crazy (great for Matches!), and you can either tap a box yourself OR tell Auto Bot to shoot the best green/red box every few seconds!",
+    visualKey: "quick-digit-pad",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Choose Market Group & Wait for Sync (Zone ①)",
+        detail:
+          "Pick 'Vol 10–100 & Bear/Bull (12)' or 'Jump Indices (5)'. Wait a few seconds until the indicator shows '12/12 Live' (cells wake up once 20+ ticks load).",
+      },
+      {
+        step: "STEP 2",
+        title: "Scan Green vs Red Cells OR Top Picks (Zone ① & ②)",
+        detail:
+          "Look at the 0–9 columns and EVEN%/ODD% columns. Playing Digit Differs? Look for the lowest Green number (like 4%). Playing Matches? Look for the hottest Red number (like 15%). Or check the 3 'Top Picks' pills at the top!",
+      },
+      {
+        step: "STEP 3",
+        title: "Set Stake, Window, TP/SL & Recovery (Zone ⑤)",
+        detail:
+          "Set Base Stake ($1.00), Analysis Window (100T is balanced), Target Profit ($25), Stop Loss ($25), and Max Recovery Steps (e.g. 3–4). Smart Recovery adjusts the exact multiplier automatically whether you click Differs (+9.6%), Even/Odd (+95%), or Matches (+800%).",
+      },
+      {
+        step: "STEP 4",
+        title: "Tap a Cell Manually OR Launch Auto-Edge Bot (Zone ③ & ④)",
+        detail:
+          "In Manual Mode: choose '1-Tap Buy' to fire instantly when clicking any table cell, or 'Select & Confirm' to preview before pressing Buy. In Auto Bot: pick Best Differs, Even/Odd, or Hot Matches and press Start Auto-Edge Bot!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Top Picks Radar",
+        badge: "Instant Best Edge",
+        meaning:
+          "Finds the single coldest Differs digit, strongest Even/Odd bias, and hottest Matches digit across ALL 12 live markets automatically.",
+        example: "Top Pick shows 'Vol 75 · Diff 8 (4%)' — click it once to trade!",
+      },
+      {
+        term: "1-Tap Buy vs Select & Confirm",
+        badge: "Manual Safety",
+        meaning:
+          "1-Tap Buy sends the trade immediately the millisecond you click a cell. Select & Confirm highlights the cell first so you can double-check before pressing Buy Manual Trade.",
+        example: "Beginners: use Select & Confirm so you never misclick a cell!",
+      },
+      {
+        term: "EVEN % / ODD % Columns",
+        badge: "50% · +95%",
+        meaning:
+          "Clicking a market's EVEN % or ODD % cell places a Digit Even or Digit Odd trade on that market (~+95% payout) and uses +95% recovery math (×2.06) if Martingale is ON!",
+        example: "Vol 100 (1s) shows ODD 59% -> click 59% to fire Digit Odd.",
+      },
+      {
+        term: "Auto-Edge Target Modes",
+        badge: "3 Sniper Modes",
+        meaning:
+          "Best Differs hunts the lowest % digit (+9.6%). Even / Odd hunts parity imbalance (+95%). Hot Matches hunts the highest % digit (+800%). Each mode stays strictly on its own contract!",
+        example: "Speed: Fast (1.8s), Normal (2.4s), or Safe (4.0s).",
+      },
+      {
+        term: "Analysis Window (50T / 100T / 250T)",
+        badge: "Lookback",
+        meaning:
+          "Controls how many recent ticks calculate each % box in the table. 50T changes fast; 250T is steadier and less noisy.",
+        example: "Trade Duration (1T / 2T / 3T) sets how many ticks each trade lasts.",
+      },
+      {
+        term: "Max Recovery Steps Cap & Halt Banner",
+        badge: "Account Guard",
+        meaning:
+          "If a losing streak exceeds Max Recovery Steps, stake safely resets back to Base Stake (never runs away to $5,000!). Reaching Target Profit or Stop Loss locks clicks until you press Start New Session.",
+        example: "TP +$25 stops the pad automatically to protect your gains.",
+      },
+    ],
+    exampleTitle: "Auto Sniper Example: Best Differs Mode Scanning 12 Live Markets ($1.00 Stake)",
     exampleStream: [
-      { label: "Scans 100 Ticks/Market", tone: "neutral" },
-      { label: "Finds R_75 Digit 8 @ 5.2%", tone: "profit" },
-      { label: "Fires Differs 8 (R_75)", tone: "accent" },
-      { label: "Wait Cooldown -> Next Snipe", tone: "neutral" },
+      { label: "Scans 100 Ticks × 12 Markets", tone: "neutral" },
+      { label: "Finds Vol 75 Digit 8 @ 4% (Coldest!)", tone: "profit" },
+      { label: "Fires Differs 8 (1T) · $1.00", tone: "accent" },
+      { label: "Digit 3 lands -> WIN +$0.10!", tone: "profit" },
+      { label: "Waits 2.4s Cooldown -> Next Best Snipe", tone: "neutral" },
     ],
     cards: [
       {
-        title: "Auto Sniper Target Strategies",
-        badge: "3 Modes",
+        title: "Differs vs Even/Odd vs Matches — Payout Difference",
+        badge: "Know Your Odds",
         tone: "accent",
         bullets: [
-          "Best Differs: Picks the lowest-frequency digit (<=8%) across armed markets (~90% avoid rate).",
-          "Even / Odd: Snipes mean-reversion when parity streaks hit extreme imbalance.",
-          "Hot Matches: Targets the highest-frequency digit (>13%) for ~800% payout hits.",
+          "Best Differs (+9.6%): Wins ~90% of the time, small profit per hit, big ~×11.42 recovery jump on loss.",
+          "Even / Odd (+95%): Wins ~50% of the time, almost doubles stake, gentle ~×2.06 recovery jump.",
+          "Hot Matches (+800%): Wins ~10% of the time, huge 8× payout, needs only ~×1.13 multiplier (often played Fixed or small steps!).",
         ],
       },
       {
-        title: "Tap Keypad + Step Cap Reset",
-        badge: "Multi-Leg",
+        title: "Everything Logged Live",
+        badge: "Activity + Journal",
         tone: "profit",
         bullets: [
-          "Tap any 0–9 tile (or Even/Odd) to fire simultaneously on all armed markets.",
-          "Max Recovery Steps safely resets to Base Stake if exceeded, blocking runaway $5,000 escalation.",
+          "Watch 'Activity Log' & 'Quick Snipes' on the bottom right, plus 'Quick Digit Pad Only' in the Trade Journal.",
+          "Hitting Stop Loss or Target Profit pauses all clicks safely until you click 'Start New Session'.",
         ],
       },
     ],
+    safetyRules: [
+      "In Manual Mode, turn ON 'Select & Confirm Buy' while learning so a stray mouse click on the big grid doesn't fire an accidental trade.",
+      "Do NOT mix Martingale streaks across Matches (+800%) and Differs (+9.6%) if you turn off Auto-Match Multiplier — keep Auto-Match ON!",
+      "Always start with $0.35–$1.00 Base Stake in Demo / Sandbox mode before using real funds.",
+    ],
+    tip: "Try 'Vol 10–100 (12)' in Demo with 'Select & Confirm Buy', pick a bright Green Differs cell or >58% EVEN/ODD cell, and watch Quick Snipes track every hit!",
   },
 
   precisionStrike: {

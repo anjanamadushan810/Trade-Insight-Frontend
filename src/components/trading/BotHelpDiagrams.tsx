@@ -5,9 +5,12 @@ import {
   ArrowUp,
   Bot,
   CheckSquare,
+  Crosshair,
   Flame,
   Grid3X3,
+  Hand,
   Hash,
+  Keyboard,
   Layers,
   MousePointerClick,
   Play,
@@ -19,7 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 
-export type HelpVisualKey = "digit-pulse" | "multi-strike" | "matrix-grid";
+export type HelpVisualKey = "digit-pulse" | "multi-strike" | "matrix-grid" | "quick-digit-pad";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -30,6 +33,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "matrix-grid") {
     return <MatrixGridVisualDiagram />;
+  }
+  if (visualKey === "quick-digit-pad") {
+    return <QuickDigitPadVisualDiagram />;
   }
   return null;
 }
@@ -800,5 +806,236 @@ function MatrixGridVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Quick Digit Pad workspace
+ * showing Market Group switcher, Top Radar Picks, 13-col Heatmap Matrix, and Auto-Edge Bot.
+ */
+function QuickDigitPadVisualDiagram() {
+  const sampleRows = [
+    {
+      mkt: "Vol 75",
+      last: 4,
+      cells: [11, 9, 10, 15, 11, 10, 9, 10, 4, 11],
+      bestIdx: 8,
+      hotIdx: 3,
+      even: 52,
+      odd: 48,
+    },
+    {
+      mkt: "Vol 100 (1s)",
+      last: 7,
+      cells: [9, 12, 10, 11, 6, 10, 11, 14, 9, 8],
+      bestIdx: 4,
+      hotIdx: 7,
+      even: 41,
+      odd: 59,
+    },
+  ];
+
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Keyboard className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Quick Digit Pad Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      {/* Zone 1: Scanner Strip + Top Picks */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2.5 text-[10px]"
+        style={{
+          borderColor: "var(--ti-border-subtle)",
+          backgroundColor: "var(--ti-bg-surface)",
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+            1
+          </span>
+          <span className="rounded-md bg-[var(--ti-bg-elevated)] px-2 py-0.5 font-bold">
+            Vol 10–100 (12) | Jump (5)
+          </span>
+          <span className="text-[var(--ti-profit)] font-bold">● 12/12 Live</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 font-bold text-[var(--ti-text-muted)]">
+            <Crosshair className="h-3 w-3 text-[#FF5416]" /> ① Top Picks:
+          </span>
+          <span className="rounded border border-[var(--ti-profit)] bg-[var(--ti-bg-elevated)] px-2 py-0.5 font-bold">
+            Vol 75 · Diff 8 <strong className="text-[var(--ti-profit)]">4%</strong>
+          </span>
+          <span className="rounded border border-cyan-500 bg-[var(--ti-bg-elevated)] px-2 py-0.5 font-bold">
+            Vol 100 (1s) · ODD <strong className="text-cyan-400">59%</strong>
+          </span>
+        </div>
+      </div>
+
+      {/* Zone 2: Interactive 13-Col Probability Matrix */}
+      <div
+        className="rounded-xl border p-3 space-y-2"
+        style={{
+          borderColor: "var(--ti-border-subtle)",
+          backgroundColor: "var(--ti-bg-surface)",
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+              2
+            </span>
+            <strong>② 12-Market Live Heatmap Table (Click ANY Cell!)</strong>
+          </div>
+          <span className="text-[10px] text-[var(--ti-text-secondary)]">
+            Green = Lowest % (Best Differs) · Red = Highest % (Best Matches / Avoid Differs)
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <div className="min-w-[560px] space-y-1 font-mono-num text-[9.5px]">
+            <div className="grid grid-cols-[1.8fr_repeat(12,minmax(0,1fr))] gap-1 text-center font-extrabold text-[var(--ti-text-muted)] pb-0.5">
+              <div className="text-left">Market</div>
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                <div key={d}>{d}</div>
+              ))}
+              <div className="text-cyan-400">EVEN</div>
+              <div className="text-amber-400">ODD</div>
+            </div>
+            {sampleRows.map((row) => (
+              <div key={row.mkt} className="grid grid-cols-[1.8fr_repeat(12,minmax(0,1fr))] gap-1 items-center text-center font-bold">
+                <div className="text-left font-sans font-extrabold truncate text-[10px]">
+                  {row.mkt}
+                </div>
+                {row.cells.map((pct, d) => {
+                  const isBest = d === row.bestIdx;
+                  const isHot = d === row.hotIdx;
+                  return (
+                    <div
+                      key={d}
+                      className="rounded-md border py-1"
+                      style={
+                        isBest
+                          ? {
+                              borderColor: "var(--ti-profit)",
+                              backgroundColor: "var(--ti-profit-soft)",
+                              color: "var(--ti-profit)",
+                            }
+                          : isHot
+                            ? {
+                                borderColor: "var(--ti-danger)",
+                                backgroundColor: "var(--ti-danger-soft)",
+                                color: "var(--ti-danger)",
+                              }
+                            : {
+                                borderColor: "var(--ti-border-subtle)",
+                                backgroundColor: "var(--ti-bg-elevated)",
+                              }
+                      }
+                    >
+                      {pct}%
+                    </div>
+                  );
+                })}
+                <div
+                  className="rounded-md border py-1"
+                  style={{
+                    borderColor: row.even >= 56 ? "#06B6D4" : "var(--ti-border-subtle)",
+                    backgroundColor: "var(--ti-bg-elevated)",
+                  }}
+                >
+                  {row.even}%
+                </div>
+                <div
+                  className="rounded-md border py-1"
+                  style={{
+                    borderColor: row.odd >= 56 ? "#F59E0B" : "var(--ti-border-subtle)",
+                    backgroundColor:
+                      row.odd >= 56 ? "rgba(245, 158, 11, 0.14)" : "var(--ti-bg-elevated)",
+                  }}
+                >
+                  {row.odd}%
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Zones 3, 4 & 5: Bottom Execution Deck */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-[10px]">
+        <div
+          className="rounded-xl border p-2.5 space-y-1"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-extrabold text-[var(--ti-text-primary)]">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+              3
+            </span>
+            <Hand className="h-3 w-3 text-[#FF5416]" />
+            <span>③ Manual Mode</span>
+          </div>
+          <p className="text-[var(--ti-text-secondary)] leading-snug">
+            Pick <strong>Differs (+9.6%)</strong> or <strong>Matches (+800%)</strong>. Choose{" "}
+            <strong>1-Tap Buy</strong> (fires instantly on cell click) or <strong>Select &amp; Confirm</strong>!
+          </p>
+        </div>
+
+        <div
+          className="rounded-xl border p-2.5 space-y-1"
+          style={{
+            borderColor: "var(--ti-accent-primary)",
+            backgroundColor: "var(--ti-accent-glow)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-extrabold text-[var(--ti-text-primary)]">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+              4
+            </span>
+            <Zap className="h-3 w-3 text-[#FF5416]" />
+            <span>④ Auto-Edge Bot</span>
+          </div>
+          <p className="text-[var(--ti-text-secondary)] leading-snug">
+            Pick <strong>Best Differs</strong>, <strong>Even / Odd</strong>, or <strong>Hot Matches</strong> + speed (1.8s–4.0s). Bot snipes the strongest cell automatically!
+          </p>
+        </div>
+
+        <div
+          className="rounded-xl border p-2.5 space-y-1"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-extrabold text-[var(--ti-text-primary)]">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+              5
+            </span>
+            <ShieldCheck className="h-3 w-3 text-[var(--ti-profit)]" />
+            <span>⑤ Recovery &amp; TP/SL</span>
+          </div>
+          <p className="text-[var(--ti-text-secondary)] leading-snug">
+            Set <strong>TP / SL</strong> and <strong>Max Recovery Steps</strong>. Auto-adjusts multiplier to each contract (+9.6%, +95%, +800%) and resets safely if capped!
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
