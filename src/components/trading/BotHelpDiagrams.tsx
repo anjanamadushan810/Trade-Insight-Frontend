@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Bot,
   CheckSquare,
+  Clock,
   Crosshair,
   Flame,
   Grid3X3,
@@ -22,7 +23,12 @@ import {
   Zap,
 } from "lucide-react";
 
-export type HelpVisualKey = "digit-pulse" | "multi-strike" | "matrix-grid" | "quick-digit-pad";
+export type HelpVisualKey =
+  | "digit-pulse"
+  | "multi-strike"
+  | "matrix-grid"
+  | "quick-digit-pad"
+  | "precision-strike";
 
 export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   if (visualKey === "digit-pulse") {
@@ -36,6 +42,9 @@ export function BotHelpDiagram({ visualKey }: { visualKey: HelpVisualKey }) {
   }
   if (visualKey === "quick-digit-pad") {
     return <QuickDigitPadVisualDiagram />;
+  }
+  if (visualKey === "precision-strike") {
+    return <PrecisionStrikeVisualDiagram />;
   }
   return null;
 }
@@ -1036,6 +1045,202 @@ function QuickDigitPadVisualDiagram() {
     </div>
   );
 }
+
+/**
+ * Annotated screenshot-style UI map of the Precision Strike workspace
+ * showing the 6-tile Telemetry Ribbon, 7 Strategies, 3-Stage Rotation / Zigzag 7T, and Virtual Hook.
+ */
+function PrecisionStrikeVisualDiagram() {
+  return (
+    <div
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        borderColor: "var(--ti-border-strong)",
+        backgroundColor: "var(--ti-bg-elevated)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Crosshair className="h-4 w-4 text-[#FF5416]" />
+          <span className="text-xs font-extrabold text-[var(--ti-text-primary)]">
+            Visual Map of the Precision Strike Screen (Annotated Preview)
+          </span>
+        </div>
+        <span className="rounded-md bg-[#FF5416]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF5416]">
+          Match Numbers ①–⑤ to Your Screen
+        </span>
+      </div>
+
+      {/* Zone 1: 6-Tile Telemetry Ribbon */}
+      <div
+        className="rounded-xl border p-2.5 space-y-2"
+        style={{
+          borderColor: "var(--ti-border-subtle)",
+          backgroundColor: "var(--ti-bg-surface)",
+        }}
+      >
+        <div className="flex items-center gap-1.5 text-[10.5px]">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+            1
+          </span>
+          <strong>① Top Telemetry Ribbon (Watch Everything Live):</strong>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 font-mono-num text-[9px]">
+          {[
+            { k: "Active Stage", v: "Stage #1 / 3", c: "text-[#FF5416]" },
+            { k: "Execution Gate", v: "VIRTUAL 1/2", c: "text-cyan-400" },
+            { k: "Wins / Losses", v: "4W / 1L", c: "text-[var(--ti-profit)]" },
+            { k: "Next Stake", v: "$1.00 (0/4)", c: "text-[var(--ti-text-primary)]" },
+            { k: "Max Drawdown", v: "-$1.00", c: "text-[var(--ti-danger)]" },
+            { k: "Session Clock", v: "00:01:24", c: "text-[var(--ti-text-primary)]" },
+          ].map((tile) => (
+            <div
+              key={tile.k}
+              className="rounded-lg border p-1.5"
+              style={{
+                borderColor: "var(--ti-border-subtle)",
+                backgroundColor: "var(--ti-bg-elevated)",
+              }}
+            >
+              <span className="block text-[8px] font-sans uppercase text-[var(--ti-text-muted)]">
+                {tile.k}
+              </span>
+              <span className={`font-black ${tile.c}`}>{tile.v}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Main 2 Columns: Zones 2 & 3 (Left) + Zones 4 & 5 (Right) */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-7"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 text-[10.5px]">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FF5416] text-[10px] font-black text-white">
+              2
+            </span>
+            <strong>② 7 Strategies (Choose Rotation OR Zigzag 7T)</strong>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 text-[9.5px] font-bold">
+            <div className="rounded-lg bg-gradient-to-r from-[#FF6B35] to-[#FF5416] px-2 py-1.5 text-white">
+              Rise/Fall · Sequence (3 Stages)
+            </div>
+            <div
+              className="rounded-lg border px-2 py-1.5 text-[var(--ti-text-secondary)]"
+              style={{
+                borderColor: "var(--ti-border-subtle)",
+                backgroundColor: "var(--ti-bg-elevated)",
+              }}
+            >
+              Rise/Fall · Zigzag 7T
+            </div>
+          </div>
+
+          {/* Zone 3: Stage #1, #2, #3 */}
+          <div
+            className="rounded-lg border p-2.5 space-y-1.5 text-[9.5px]"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                  3
+                </span>
+                <Layers className="h-3 w-3 text-[#FF5416]" />
+                <strong>③ 3-Stage Rotation Slots (or 7-Tick Zigzag)</strong>
+              </div>
+              <span className="text-[9px] text-[#FF5416] font-bold">Advance: Every Trade / Win / Loss</span>
+            </div>
+            <div className="space-y-1 font-mono-num">
+              <div
+                className="flex items-center justify-between rounded border px-2 py-1"
+                style={{ borderColor: "#FF5416", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                <span className="font-bold">● Stage #1</span>
+                <span>Rise · Auto Random · 3 Ticks</span>
+              </div>
+              <div
+                className="flex items-center justify-between rounded border px-2 py-1 text-[var(--ti-text-secondary)]"
+                style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                <span>○ Stage #2</span>
+                <span>Fall · Vol 100 (1s) · 3 Ticks</span>
+              </div>
+              <div
+                className="flex items-center justify-between rounded border px-2 py-1 text-[var(--ti-text-secondary)]"
+                style={{ borderColor: "var(--ti-border-subtle)", backgroundColor: "var(--ti-bg-surface)" }}
+              >
+                <span>○ Stage #3</span>
+                <span>Random · Vol 100 · 3 Ticks</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="space-y-2.5 rounded-xl border p-3 lg:col-span-5"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+        >
+          <div
+            className="rounded-lg border p-2.5 text-[10px] space-y-1"
+            style={{
+              borderColor: "#06B6D4",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                  4
+                </span>
+                <Shield className="h-3 w-3 text-cyan-400" />
+                <span>④ Virtual Hook Shield</span>
+              </div>
+              <span className="rounded-full bg-cyan-500 px-2 py-0.5 text-[9px] font-black text-slate-950">
+                ON
+              </span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Tests fake shadow trades first ($0 risked!). Only sends a REAL trade after{" "}
+              <strong>N Virtual Losses</strong> in a row!
+            </p>
+          </div>
+
+          <div
+            className="rounded-lg border p-2.5 text-[10px] space-y-1"
+            style={{
+              borderColor: "var(--ti-border-subtle)",
+              backgroundColor: "var(--ti-bg-elevated)",
+            }}
+          >
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5416] text-[9px] font-black text-white">
+                5
+              </span>
+              <Clock className="h-3 w-3 text-[#FF5416]" />
+              <span>⑤ Smart Recovery, Delays &amp; Max Stop</span>
+            </div>
+            <p className="text-[var(--ti-text-secondary)] leading-snug">
+              Pick Martingale / Fixed / Anti-Mart, <strong>Stop Bot vs Reset to Base</strong> on Max Steps, plus Win/Loss delays &amp; Auto Stop minutes!
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 

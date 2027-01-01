@@ -521,36 +521,114 @@ export const BOT_HELP_TOPICS: Record<string, HelpTopic> = {
   },
 
   precisionStrike: {
-    title: "Precision Strike — Virtual Hook, Zigzag & 3-Stage Rotation",
-    subtitle: "Shield live capital with shadow Virtual Losses or rotate contracts across Volatility markets.",
-    exampleTitle: "Virtual Loss Hook Example (Threshold = 2 Losses · Back to Virtual on Win)",
+    title: "Precision Strike — Complete Beginner Guide",
+    subtitle: "A smart rotating sniper bot with 3-Stage Sequence Switching, Zigzag 7-Tick Scanning, and a Zero-Risk Virtual Hook Shield.",
+    simpleAnalogy:
+      "Imagine having a practice test player step onto the field BEFORE you spend real money! With Virtual Hook ON, Precision Strike plays invisible practice rounds first ($0 lost!). Only when the practice rounds lose 1 or 2 times in a row (meaning a win might be due!), YOU step in with a real trade! Plus, instead of repeating the same market forever, it can rotate cleanly across 3 different Stages (e.g. Vol 100 -> Vol 75 -> Bear Index)!",
+    visualKey: "precision-strike",
+    walkthroughSteps: [
+      {
+        step: "STEP 1",
+        title: "Choose Sequence OR Zigzag 7T (Zone ②)",
+        detail:
+          "Pick from 7 strategies: 'Sequence' lets you build a 3-Stage playlist (Stage #1, #2, #3). 'Zigzag 7T' automatically reads the last 7 live ticks and trades against the latest spike/streak!",
+      },
+      {
+        step: "STEP 2",
+        title: "Configure Stages or Zigzag Market (Zone ③)",
+        detail:
+          "For Sequence: pick each Stage's side (Rise/Fall, Over/Under, Even/Odd, or Differs), Market (or 'Auto Random'), and Ticks. Pick when to move to the next Stage: Every Trade, On Win, or On Loss.",
+      },
+      {
+        step: "STEP 3",
+        title: "Turn Virtual Hook ON or OFF (Zone ④)",
+        detail:
+          "Leave Virtual Hook OFF for immediate live trading, OR turn it ON and set Virtual Losses Required (e.g. 2) so the bot absorbs 2 simulated losses before risking real/demo funds!",
+      },
+      {
+        step: "STEP 4",
+        title: "Set TP/SL, Smart Recovery & Delays, then Start (Zone ⑤)",
+        detail:
+          "Set Base Stake ($1), Target ($10), Stop Loss ($15), Max Recovery Steps (plus Stop Bot vs Reset to Base), and optional Win/Loss Delays or Auto Stop minutes. Press Start Precision Strike!",
+      },
+    ],
+    buttonGlossary: [
+      {
+        term: "Virtual Hook Pre-Filter",
+        badge: "$0 Practice Shield",
+        meaning:
+          "Runs simulated 'shadow' trades behind the scenes. Your real/demo balance is NEVER touched while the Execution Gate card says 'VIRTUAL 1/2' (cyan). Only after N virtual losses does it switch to 'REAL ARMED' (green)!",
+        example: "Threshold = 2 -> V1 Lost, V2 Lost -> Next trade fires REAL!",
+      },
+      {
+        term: "Return to Virtual vs Stay Real",
+        badge: "After Real Win",
+        meaning:
+          "After your real trade WINS: 'Return to Virtual' puts the shield right back up to wait for another virtual loss streak. 'Stay Real' keeps firing real trades continuously.",
+        example: "Beginners: keep 'Return to Virtual' selected for extra protection.",
+      },
+      {
+        term: "3-Stage Sequence & Advance Rules",
+        badge: "Stage #1 -> #2 -> #3",
+        meaning:
+          "Rotates across 3 customizable market/direction setups. Advance 'Every Trade' rotates 1→2→3→1 constantly; 'On Loss' only switches stage to escape a losing market; 'On Win' switches after winning!",
+        example: "Stage #1 Rise (Vol 100) loses -> switches to Stage #2 Fall (Vol 75).",
+      },
+      {
+        term: "Zigzag 7T Engine",
+        badge: "7-Tick Reader",
+        meaning:
+          "Waits until 7 live ticks are collected, then checks U/D (Rise/Fall), E/O (Even/Odd), or H/L (Over 3 / Under 6) imbalance and counters the recent streak automatically.",
+        example: "Last 7 digits have 5 Evens -> Zigzag automatically fires Digit ODD!",
+      },
+      {
+        term: "When Max Steps Reached: Stop vs Reset",
+        badge: "Safety Switch",
+        meaning:
+          "Choose what happens if losses hit your Max Recovery Steps limit: 'Stop Bot' halts the session immediately; 'Reset to Base' drops stake back to $1 and keeps going.",
+        example: "'Stop Bot' guarantees you never chase a streak past Step 4.",
+      },
+      {
+        term: "Win/Loss Delay (s) & Auto Stop (m)",
+        badge: "Cooldown & Timer",
+        meaning:
+          "Adds an optional pause in seconds after every win or loss, and automatically stops the engine after X active running minutes (60 min default).",
+        example: "Set Loss Delay = 3s to slow down right after any losing trade.",
+      },
+    ],
+    exampleTitle: "Virtual Hook Walkthrough: Threshold = 2 Losses · After Real Win = Return to Virtual",
     exampleStream: [
-      { label: "V1: LOST (1/2 Virtual)", tone: "danger" },
-      { label: "V2: LOST (2/2 Armed!)", tone: "accent" },
-      { label: "REAL #1: Stake $1 -> WON +$0.95", tone: "profit" },
-      { label: "Returns to Virtual 0/2", tone: "neutral" },
+      { label: "V1: Shadow LOST (1/2 Virtual · $0 spent)", tone: "neutral" },
+      { label: "V2: Shadow LOST (2/2 REAL ARMED!)", tone: "accent" },
+      { label: "REAL #1: $1.00 -> WON +$0.95!", tone: "profit" },
+      { label: "Returns to Virtual 0/2 Shield!", tone: "neutral" },
     ],
     cards: [
       {
-        title: "Virtual Hook Protection",
-        badge: "Zero-Risk Filter",
-        tone: "profit",
+        title: "Cross-Stage Exact Recovery Math",
+        badge: "Auto-Adjusted",
+        tone: "accent",
         bullets: [
-          "Simulated shadow trades absorb unfavourable streaks WITHOUT risking real funds.",
-          "Only after `Threshold` consecutive virtual losses does the bot fire a real/demo order.",
-          "`Back to Virtual on Win` re-arms the shield immediately after each real win.",
+          "If Stage #1 loses on Rise (+85%) and Stage #2 switches to Over 1 (+22%), Precision Strike automatically recalculates the exact stake for Stage #2's payout so a win STILL recovers Stage #1's full loss!",
+          "Digit strategies (Even/Odd, Over/Under, Differs) automatically lock Duration to valid 1–10 Ticks and block invalid Over 9 / Under 0.",
         ],
       },
       {
-        title: "3-Stage Rotation vs Zigzag 7T",
-        badge: "2 Engines",
-        tone: "accent",
+        title: "Output Console & Settled Ledger",
+        badge: "Color Coded",
+        tone: "profit",
         bullets: [
-          "Roll Rotation cycles through Stage #1 → #2 → #3 (Always, If Win, or If Loss) across separate markets/durations.",
-          "Zigzag 7T reads the last 7 ticks/digits to counter recent directional dominance.",
+          "Cyan lines in Output Console = Virtual Hook shadow checks (zero balance change).",
+          "Green / Red lines = actual Demo/Real settled orders, also recorded in 'Precision Strike Only' in the bottom Journal.",
         ],
       },
     ],
+    safetyRules: [
+      "If Target Profit / Stop Loss / Max Level halts the bot, click 'Reset Session' before pressing Start again.",
+      "Keep 'When Max Steps Reached' set to 'Stop Bot' until you test how deep losing streaks go in Demo.",
+      "Digits strategies only work in Ticks (1–10t); switch to 'Rise / Fall' if you want Seconds (15–300s) or Minutes.",
+    ],
+    tip: "Test 'Even / Odd · Zigzag 7T' with Virtual Hook ON (Threshold = 1, Return to Virtual on Win) in Demo to see the Cyan shadow logs arming real trades!",
   },
 
   precisionClassic: {
