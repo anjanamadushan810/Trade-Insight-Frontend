@@ -41,10 +41,13 @@ interface ToolAccentStyle {
   iconBox: string;
   topBar: string;
   glow: string;
+  surfaceWash: string;
+  cardBorder: string;
+  cardHover: string;
+  footerTint: string;
   waveStroke: string;
   hoverText: string;
-  launchText: string;
-  launchHover: string;
+  launchBtn: string;
 }
 
 const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
@@ -52,91 +55,136 @@ const TOOL_ACCENTS: Record<string, ToolAccentStyle> = {
     iconBox:
       "bg-gradient-to-br from-[#FF5416] to-[#E11D48] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(255,84,22,0.45)]",
     topBar: "from-[#FF5416] via-[#FB7185] to-transparent",
-    glow: "rgba(255, 84, 22, 0.16)",
+    glow: "rgba(255, 84, 22, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(255, 84, 22, 0.16) 0%, rgba(255, 84, 22, 0.06) 52%, rgba(225, 29, 72, 0.12) 100%)",
+    cardBorder: "border-[#FF5416]/35",
+    cardHover: "hover:border-[#FF5416]/70 hover:shadow-[0_14px_30px_-12px_rgba(255,84,22,0.28)]",
+    footerTint: "rgba(255, 84, 22, 0.18)",
     waveStroke: "#FF5416",
     hoverText: "group-hover:text-[#FF5416]",
-    launchText: "text-[#FF5416]",
-    launchHover: "group-hover:bg-[#FF5416] group-hover:text-white group-hover:border-[#FF5416]",
+    launchBtn:
+      "border-[#FF5416]/30 bg-[#FF5416]/12 text-[#FF5416] group-hover:border-[#FF5416] group-hover:bg-[#FF5416] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(255,84,22,0.5)]",
   },
   "multi-strike": {
     iconBox:
       "bg-gradient-to-br from-[#8B5CF6] to-[#6366F1] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(139,92,246,0.45)]",
     topBar: "from-[#8B5CF6] via-[#A78BFA] to-transparent",
-    glow: "rgba(139, 92, 246, 0.16)",
+    glow: "rgba(139, 92, 246, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.06) 52%, rgba(99, 102, 241, 0.12) 100%)",
+    cardBorder: "border-[#8B5CF6]/35",
+    cardHover: "hover:border-[#8B5CF6]/70 hover:shadow-[0_14px_30px_-12px_rgba(139,92,246,0.28)]",
+    footerTint: "rgba(139, 92, 246, 0.18)",
     waveStroke: "#8B5CF6",
     hoverText: "group-hover:text-[#7C3AED]",
-    launchText: "text-[#7C3AED]",
-    launchHover: "group-hover:bg-[#8B5CF6] group-hover:text-white group-hover:border-[#8B5CF6]",
+    launchBtn:
+      "border-[#8B5CF6]/30 bg-[#8B5CF6]/12 text-[#7C3AED] group-hover:border-[#8B5CF6] group-hover:bg-[#8B5CF6] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(139,92,246,0.5)]",
   },
   "matrix-grid": {
     iconBox:
       "bg-gradient-to-br from-[#EC4899] to-[#BE185D] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(236,72,153,0.45)]",
     topBar: "from-[#EC4899] via-[#F472B6] to-transparent",
-    glow: "rgba(236, 72, 153, 0.16)",
+    glow: "rgba(236, 72, 153, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(236, 72, 153, 0.16) 0%, rgba(236, 72, 153, 0.06) 52%, rgba(190, 24, 93, 0.12) 100%)",
+    cardBorder: "border-[#EC4899]/35",
+    cardHover: "hover:border-[#EC4899]/70 hover:shadow-[0_14px_30px_-12px_rgba(236,72,153,0.28)]",
+    footerTint: "rgba(236, 72, 153, 0.18)",
     waveStroke: "#EC4899",
     hoverText: "group-hover:text-[#DB2777]",
-    launchText: "text-[#DB2777]",
-    launchHover: "group-hover:bg-[#EC4899] group-hover:text-white group-hover:border-[#EC4899]",
+    launchBtn:
+      "border-[#EC4899]/30 bg-[#EC4899]/12 text-[#DB2777] group-hover:border-[#EC4899] group-hover:bg-[#EC4899] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(236,72,153,0.5)]",
   },
   "digit-pad": {
     iconBox:
       "bg-gradient-to-br from-[#06B6D4] to-[#0284C7] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(6,182,212,0.45)]",
     topBar: "from-[#06B6D4] via-[#22D3EE] to-transparent",
-    glow: "rgba(6, 182, 212, 0.16)",
+    glow: "rgba(6, 182, 212, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(6, 182, 212, 0.16) 0%, rgba(6, 182, 212, 0.06) 52%, rgba(2, 132, 199, 0.12) 100%)",
+    cardBorder: "border-[#06B6D4]/35",
+    cardHover: "hover:border-[#06B6D4]/70 hover:shadow-[0_14px_30px_-12px_rgba(6,182,212,0.28)]",
+    footerTint: "rgba(6, 182, 212, 0.18)",
     waveStroke: "#06B6D4",
     hoverText: "group-hover:text-[#0891B2]",
-    launchText: "text-[#0891B2]",
-    launchHover: "group-hover:bg-[#0891B2] group-hover:text-white group-hover:border-[#0891B2]",
+    launchBtn:
+      "border-[#06B6D4]/30 bg-[#06B6D4]/12 text-[#0891B2] group-hover:border-[#0891B2] group-hover:bg-[#0891B2] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(6,182,212,0.5)]",
   },
   "precision-strike": {
     iconBox:
       "bg-gradient-to-br from-[#10B981] to-[#059669] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(16,185,129,0.45)]",
     topBar: "from-[#10B981] via-[#34D399] to-transparent",
-    glow: "rgba(16, 185, 129, 0.16)",
+    glow: "rgba(16, 185, 129, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.06) 52%, rgba(5, 150, 105, 0.12) 100%)",
+    cardBorder: "border-[#10B981]/35",
+    cardHover: "hover:border-[#10B981]/70 hover:shadow-[0_14px_30px_-12px_rgba(16,185,129,0.28)]",
+    footerTint: "rgba(16, 185, 129, 0.18)",
     waveStroke: "#10B981",
     hoverText: "group-hover:text-[#059669]",
-    launchText: "text-[#059669]",
-    launchHover: "group-hover:bg-[#10B981] group-hover:text-white group-hover:border-[#10B981]",
+    launchBtn:
+      "border-[#10B981]/30 bg-[#10B981]/12 text-[#059669] group-hover:border-[#10B981] group-hover:bg-[#10B981] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(16,185,129,0.5)]",
   },
   "twin-execution": {
     iconBox:
       "bg-gradient-to-br from-[#F97316] to-[#DC2626] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(249,115,22,0.45)]",
     topBar: "from-[#F97316] via-[#FB923C] to-transparent",
-    glow: "rgba(249, 115, 22, 0.16)",
+    glow: "rgba(249, 115, 22, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(249, 115, 22, 0.16) 0%, rgba(249, 115, 22, 0.06) 52%, rgba(220, 38, 38, 0.11) 100%)",
+    cardBorder: "border-[#F97316]/35",
+    cardHover: "hover:border-[#F97316]/70 hover:shadow-[0_14px_30px_-12px_rgba(249,115,22,0.28)]",
+    footerTint: "rgba(249, 115, 22, 0.18)",
     waveStroke: "#F97316",
     hoverText: "group-hover:text-[#EA580C]",
-    launchText: "text-[#EA580C]",
-    launchHover: "group-hover:bg-[#F97316] group-hover:text-white group-hover:border-[#F97316]",
+    launchBtn:
+      "border-[#F97316]/30 bg-[#F97316]/12 text-[#EA580C] group-hover:border-[#F97316] group-hover:bg-[#F97316] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(249,115,22,0.5)]",
   },
   "growth-engine": {
     iconBox:
       "bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(245,158,11,0.45)]",
     topBar: "from-[#F59E0B] via-[#FBBF24] to-transparent",
-    glow: "rgba(245, 158, 11, 0.16)",
+    glow: "rgba(245, 158, 11, 0.26)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(245, 158, 11, 0.17) 0%, rgba(245, 158, 11, 0.06) 52%, rgba(217, 119, 6, 0.12) 100%)",
+    cardBorder: "border-[#F59E0B]/40",
+    cardHover: "hover:border-[#F59E0B]/70 hover:shadow-[0_14px_30px_-12px_rgba(245,158,11,0.28)]",
+    footerTint: "rgba(245, 158, 11, 0.2)",
     waveStroke: "#F59E0B",
     hoverText: "group-hover:text-[#D97706]",
-    launchText: "text-[#D97706]",
-    launchHover: "group-hover:bg-[#D97706] group-hover:text-white group-hover:border-[#D97706]",
+    launchBtn:
+      "border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#D97706] group-hover:border-[#D97706] group-hover:bg-[#D97706] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(245,158,11,0.5)]",
   },
   "strategy-vault": {
     iconBox:
       "bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(79,70,229,0.45)]",
     topBar: "from-[#4F46E5] via-[#818CF8] to-transparent",
-    glow: "rgba(99, 102, 241, 0.16)",
+    glow: "rgba(99, 102, 241, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(79, 70, 229, 0.15) 0%, rgba(99, 102, 241, 0.06) 52%, rgba(124, 58, 237, 0.12) 100%)",
+    cardBorder: "border-[#6366F1]/35",
+    cardHover: "hover:border-[#6366F1]/70 hover:shadow-[0_14px_30px_-12px_rgba(99,102,241,0.28)]",
+    footerTint: "rgba(99, 102, 241, 0.18)",
     waveStroke: "#6366F1",
     hoverText: "group-hover:text-[#4F46E5]",
-    launchText: "text-[#4F46E5]",
-    launchHover: "group-hover:bg-[#6366F1] group-hover:text-white group-hover:border-[#6366F1]",
+    launchBtn:
+      "border-[#6366F1]/30 bg-[#6366F1]/12 text-[#4F46E5] group-hover:border-[#6366F1] group-hover:bg-[#6366F1] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(99,102,241,0.5)]",
   },
   "precision-classic": {
     iconBox:
       "bg-gradient-to-br from-[#22C55E] to-[#15803D] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(34,197,94,0.45)]",
     topBar: "from-[#22C55E] via-[#4ADE80] to-transparent",
-    glow: "rgba(34, 197, 94, 0.16)",
+    glow: "rgba(34, 197, 94, 0.25)",
+    surfaceWash:
+      "linear-gradient(145deg, rgba(34, 197, 94, 0.16) 0%, rgba(34, 197, 94, 0.06) 52%, rgba(21, 128, 61, 0.12) 100%)",
+    cardBorder: "border-[#22C55E]/35",
+    cardHover: "hover:border-[#22C55E]/70 hover:shadow-[0_14px_30px_-12px_rgba(34,197,94,0.28)]",
+    footerTint: "rgba(34, 197, 94, 0.18)",
     waveStroke: "#16A34A",
     hoverText: "group-hover:text-[#16A34A]",
-    launchText: "text-[#16A34A]",
-    launchHover: "group-hover:bg-[#16A34A] group-hover:text-white group-hover:border-[#16A34A]",
+    launchBtn:
+      "border-[#16A34A]/30 bg-[#16A34A]/12 text-[#16A34A] group-hover:border-[#16A34A] group-hover:bg-[#16A34A] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(22,163,74,0.5)]",
   },
 };
 
@@ -144,11 +192,16 @@ const DEFAULT_ACCENT: ToolAccentStyle = {
   iconBox:
     "bg-gradient-to-br from-[#FF5416] to-[#DC2626] text-white border-transparent shadow-[0_8px_18px_-4px_rgba(255,84,22,0.45)]",
   topBar: "from-[#FF5416] via-[#FF7A45] to-transparent",
-  glow: "rgba(255, 84, 22, 0.16)",
+  glow: "rgba(255, 84, 22, 0.25)",
+  surfaceWash:
+    "linear-gradient(145deg, rgba(255, 84, 22, 0.16) 0%, rgba(255, 84, 22, 0.06) 52%, rgba(220, 38, 38, 0.11) 100%)",
+  cardBorder: "border-[#FF5416]/35",
+  cardHover: "hover:border-[#FF5416]/70 hover:shadow-[0_14px_30px_-12px_rgba(255,84,22,0.28)]",
+  footerTint: "rgba(255, 84, 22, 0.18)",
   waveStroke: "#FF5416",
   hoverText: "group-hover:text-[#FF5416]",
-  launchText: "text-[#FF5416]",
-  launchHover: "group-hover:bg-[#FF5416] group-hover:text-white group-hover:border-[#FF5416]",
+  launchBtn:
+    "border-[#FF5416]/30 bg-[#FF5416]/12 text-[#FF5416] group-hover:border-[#FF5416] group-hover:bg-[#FF5416] group-hover:text-white group-hover:shadow-[0_6px_14px_-4px_rgba(255,84,22,0.5)]",
 };
 
 function getBadgeStyle(badge: string): { pill: string; dot: string } {
@@ -183,11 +236,27 @@ function getBadgeStyle(badge: string): { pill: string; dot: string } {
   };
 }
 
-function getRiskMeta(riskLevel: string): { label: string; dot: string } {
+function getRiskMeta(riskLevel: string): { label: string; dot: string; pill: string } {
   const r = riskLevel.toLowerCase();
-  if (r === "low") return { label: "Low Risk", dot: "bg-[#22C55E]" };
-  if (r === "high") return { label: "High Yield", dot: "bg-[#FF5416]" };
-  return { label: "Balanced", dot: "bg-[#F59E0B]" };
+  if (r === "low") {
+    return {
+      label: "Low Risk",
+      dot: "bg-[#16A34A]",
+      pill: "bg-[#16A34A]/10 text-[#15803D]",
+    };
+  }
+  if (r === "high") {
+    return {
+      label: "High Yield",
+      dot: "bg-[#FF5416]",
+      pill: "bg-[#FF5416]/10 text-[#EA430A]",
+    };
+  }
+  return {
+    label: "Balanced",
+    dot: "bg-[#D97706]",
+    pill: "bg-[#F59E0B]/12 text-[#B45309]",
+  };
 }
 
 const CATEGORIES = [
@@ -361,7 +430,7 @@ export function ToolsCatalog({
         <div
           className={
             viewMode === "grid"
-              ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
               : "flex flex-col gap-2.5"
           }
         >
@@ -375,27 +444,27 @@ export function ToolsCatalog({
               <Link
                 key={tool.slug}
                 href={tool.route}
-                className={`group relative overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-1 hover:border-[#FF5416]/45 ${
+                className={`group relative overflow-hidden rounded-2xl border ${accent.cardBorder} transition-all duration-200 hover:-translate-y-1 ${accent.cardHover} ${
                   viewMode === "grid"
-                    ? "flex flex-col justify-between p-4"
+                    ? "flex flex-col justify-between p-4.5"
                     : "flex items-center justify-between gap-4 px-4 py-3.5"
                 }`}
                 style={{
                   backgroundColor: "var(--ti-bg-surface)",
-                  borderColor: "var(--ti-border-subtle)",
+                  backgroundImage: accent.surfaceWash,
                   boxShadow: "var(--ti-shadow-card)",
                 }}
               >
                 {/* Top Signature Accent Hairline */}
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r opacity-85 transition-opacity group-hover:opacity-100 ${accent.topBar}`}
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-[3.5px] bg-gradient-to-r opacity-90 transition-opacity group-hover:opacity-100 ${accent.topBar}`}
                 />
 
                 {/* Subtle Radial Hover Aura */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-40 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+                  className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-55 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
                   style={{ backgroundColor: accent.glow }}
                 />
 
@@ -405,12 +474,17 @@ export function ToolsCatalog({
                     viewBox="0 0 120 44"
                     fill="none"
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-11 right-2 h-11 w-28 opacity-[0.14] transition-opacity duration-300 group-hover:opacity-[0.26]"
+                    className="pointer-events-none absolute bottom-12 right-2 h-12 w-32 opacity-[0.2] transition-opacity duration-300 group-hover:opacity-[0.36]"
                   >
+                    <path
+                      d="M4 34 L26 24 L42 29 L64 14 L84 20 L114 6 L114 42 L4 42 Z"
+                      fill={accent.waveStroke}
+                      fillOpacity="0.16"
+                    />
                     <path
                       d="M4 34 L26 24 L42 29 L64 14 L84 20 L114 6"
                       stroke={accent.waveStroke}
-                      strokeWidth="2.5"
+                      strokeWidth="2.4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
@@ -473,32 +547,30 @@ export function ToolsCatalog({
                   }
                   style={
                     viewMode === "grid"
-                      ? { borderColor: "var(--ti-border-subtle)" }
+                      ? { borderColor: accent.footerTint }
                       : undefined
                   }
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold text-[var(--ti-text-secondary)]"
+                      className="rounded-md border px-2 py-0.5 font-mono-num text-[10px] font-bold text-[var(--ti-text-primary)]"
                       style={{
-                        borderColor: "var(--ti-border-subtle)",
-                        backgroundColor: "var(--ti-bg-elevated)",
+                        borderColor: accent.footerTint,
+                        backgroundColor: "var(--ti-bg-surface)",
                       }}
                     >
                       {tool.contract_type}
                     </span>
-                    <span className="hidden sm:inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--ti-text-muted)] truncate">
+                    <span
+                      className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold truncate ${risk.pill}`}
+                    >
                       <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${risk.dot}`} />
                       <span>{risk.label}</span>
                     </span>
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all ${accent.launchText} ${accent.launchHover}`}
-                    style={{
-                      borderColor: "var(--ti-border-subtle)",
-                      backgroundColor: "var(--ti-bg-elevated)",
-                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all ${accent.launchBtn}`}
                   >
                     <span>Launch</span>
                     <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
