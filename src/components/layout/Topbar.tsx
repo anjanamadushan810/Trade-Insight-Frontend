@@ -15,7 +15,9 @@ import {
   Menu,
   Moon,
   RefreshCw,
+  Settings,
   Sun,
+  UserCircle,
   Wallet,
 } from "lucide-react";
 import type { PlatformAnnouncement } from "@/types/platform";
@@ -241,7 +243,34 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
                 })}
               </div>
 
-              <div className="mt-3 border-t pt-2.5" style={{ borderColor: "var(--ti-border-subtle)" }}>
+              <div className="mt-3 space-y-1.5 border-t pt-2.5" style={{ borderColor: "var(--ti-border-subtle)" }}>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Link
+                    href="/account"
+                    onClick={() => setAccountOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition hover:border-[#FF5416]/50"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <UserCircle className="h-3.5 w-3.5 text-[#FF6B35]" />
+                    <span>Account</span>
+                  </Link>
+                  <Link
+                    href="/settings"
+                    onClick={() => setAccountOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition hover:border-[#FF5416]/50"
+                    style={{
+                      borderColor: "var(--ti-border-subtle)",
+                      backgroundColor: "var(--ti-bg-elevated)",
+                    }}
+                  >
+                    <Settings className="h-3.5 w-3.5 text-[#FF6B35]" />
+                    <span>Settings</span>
+                  </Link>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
@@ -304,6 +333,19 @@ export function Topbar({ announcements, onConnectClick }: TopbarProps) {
           <Globe className="h-3.5 w-3.5 text-[var(--ti-text-secondary)]" />
           <span>EN</span>
         </button>
+
+        <Link
+          href="/settings"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition hover:border-[#FF5416]/45"
+          style={{
+            borderColor: "var(--ti-border-subtle)",
+            backgroundColor: "var(--ti-bg-surface)",
+          }}
+          aria-label="Platform settings"
+          title="Settings & Risk Limits"
+        >
+          <Settings className="h-4 w-4 text-[var(--ti-text-secondary)]" />
+        </Link>
 
         <button
           type="button"

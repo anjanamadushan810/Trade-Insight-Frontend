@@ -12,11 +12,13 @@ import {
   LayoutDashboard,
   Moon,
   Radar,
+  Settings,
   ShieldCheck,
   Sparkles,
   Store,
   Sun,
   TrendingUp,
+  UserCircle,
   X,
 } from "lucide-react";
 import { TradeInsightLogo } from "@/components/brand/TradeInsightLogo";
@@ -39,6 +41,8 @@ const QUICK_BOTS = [
 
 const SUPPORT_NAV = [
   { label: "Academy", href: "/guides", icon: BookOpen },
+  { label: "My Account", href: "/account", icon: UserCircle },
+  { label: "Settings", href: "/settings", icon: Settings },
   { label: "Risk & Legal", href: "/legal/disclaimer", icon: ShieldCheck },
 ];
 
